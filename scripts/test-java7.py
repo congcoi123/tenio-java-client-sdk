@@ -13,12 +13,13 @@ repository = Path(os.environ.get("TENIO_MAVEN_REPOSITORY", str(Path.home() / ".m
 paths = [root / "sdk/target/classes", root / "sdk/target/test-classes",
          root / "tools/target/classes", root / "tools/target/test-classes",
          repository / "junit/junit/4.13.2/junit-4.13.2.jar",
+         repository / "org/msgpack/msgpack-core/0.8.24/msgpack-core-0.8.24.jar",
          repository / "org/hamcrest/hamcrest-core/1.3/hamcrest-core-1.3.jar"]
 for path in [java] + paths:
     if not path.exists():
         raise SystemExit("Missing " + str(path) + "; run mvn clean install first.")
 tests = ["com.tenio.client." + name for name in
-         ["CodecTest", "ClientTest", "WebSocketTest", "TlsTest", "KeepAliveTest", "HttpClientTest"]]
+         ["CodecTest", "CommonReuseTest", "ClientTest", "WebSocketTest", "TlsTest", "KeepAliveTest", "HttpClientTest"]]
 tests.append("com.tenio.client.tools.ToolCommandsTest")
 raise SystemExit(subprocess.call([str(java), "-cp", os.pathsep.join(map(str, paths)),
                                  "org.junit.runner.JUnitCore"] + tests, cwd=str(root)))

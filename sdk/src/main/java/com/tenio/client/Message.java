@@ -38,7 +38,7 @@ public final class Message {
   /**
    * Wraps an application payload and its selected serialization format without copying it.
    *
-   * @param data application payload; use DataMap, or DataArray with the Zero format
+   * @param data SDK map/array or a ported Common container matching the wire format
    * @param format wire serialization format used for this message
    */
   public Message(Object data, WireFormat format) {

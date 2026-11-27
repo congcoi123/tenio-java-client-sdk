@@ -52,7 +52,10 @@ public final class DebugText {
       out.append("...");
       return;
     }
-    if (value instanceof DataMap) {
+    if (value instanceof com.tenio.client.data.DataCollection) {
+      com.tenio.client.data.DataCollection collection = (com.tenio.client.data.DataCollection) value;
+      out.append(value.getClass().getSimpleName()).append('[').append(collection.size()).append(']');
+    } else if (value instanceof DataMap) {
       DataMap map = (DataMap) value;
       out.append('{');
       boolean first = true;

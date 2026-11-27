@@ -25,42 +25,16 @@ THE SOFTWARE.
 package com.tenio.client.codec;
 
 import java.io.ByteArrayOutputStream;
-import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.nio.ByteBuffer;
-import java.nio.charset.CharacterCodingException;
-import java.nio.charset.Charset;
-import java.nio.charset.CodingErrorAction;
 import java.util.IdentityHashMap;
 
 final class CodecSupport {
-  static final Charset UTF8 = Charset.forName("UTF-8");
 
   static void require(boolean value, String message) throws IOException {
     if (!value) {
       throw new IOException(message);
     }
-  }
-
-  static String utf8(byte[] data) throws IOException {
-    try {
-      return UTF8.newDecoder()
-          .onMalformedInput(CodingErrorAction.REPORT)
-          .onUnmappableCharacter(CodingErrorAction.REPORT)
-          .decode(ByteBuffer.wrap(data))
-          .toString();
-    } catch (CharacterCodingException e) {
-      throw new IOException("Invalid UTF-8", e);
-    }
-  }
-
-  static byte[] bytes(DataInputStream in, int length, int limit) throws IOException {
-    require(
-        length >= 0 && length <= limit && length <= in.available(), "Invalid or truncated length");
-    byte[] data = new byte[length];
-    in.readFully(data);
-    return data;
   }
 
   static final class Output extends OutputStream {

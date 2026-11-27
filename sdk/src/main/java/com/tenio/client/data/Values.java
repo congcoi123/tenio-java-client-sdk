@@ -45,6 +45,7 @@ public final class Values {
         || v instanceof Float
         || v instanceof Double
         || v instanceof String
+        || v instanceof DataCollection
         || v instanceof DataMap
         || v instanceof DataArray
         || v instanceof boolean[]

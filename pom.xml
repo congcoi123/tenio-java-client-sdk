@@ -5,7 +5,7 @@
   <version>1.0.0</version>
   <packaging>pom</packaging>
   <name>TenIO Java Client SDK</name>
-  <description>Dependency-free Java 7 TenIO client SDK and desktop tools.</description>
+  <description>Standalone Java 7 TenIO client SDK with Common-derived data serialization and desktop tools.</description>
   <url>https://github.com/congcoi123/tenio</url>
   <licenses>
     <license>

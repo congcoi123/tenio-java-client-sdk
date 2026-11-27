@@ -26,23 +26,25 @@ package com.tenio.client.codec;
 
 import java.io.IOException;
 
-/** Encodes/decodes one DataMap or DataArray with bounded input, output and nesting. */
+/**
+ * Encodes/decodes one DataMap or DataArray with bounded input, output and nesting.
+ */
 public interface MessageCodec {
-  /**
-   * Serializes one supported application root with bounded output and nesting.
-   *
-   * @param data application payload; use DataMap, or DataArray with the Zero format
-   * @return newly allocated wire payload bytes without a TenIO packet header
-   * @throws IOException if encoding, protocol validation, size bounds or network I/O fails
-   */
-  byte[] encode(Object data) throws IOException;
+    /**
+     * Serializes one supported application root with bounded output and nesting.
+     *
+     * @param data application payload; use DataMap, or DataArray with the Zero format
+     * @return newly allocated wire payload bytes without a TenIO packet header
+     * @throws IOException if encoding, protocol validation, size bounds or network I/O fails
+     */
+    byte[] encode(Object data) throws IOException;
 
-  /**
-   * Decodes one complete payload, rejecting invalid types, lengths, nesting or trailing bytes.
-   *
-   * @param bytes encoded bytes to read or write
-   * @return a DataMap or, for Zero, a DataArray
-   * @throws IOException if encoding, protocol validation, size bounds or network I/O fails
-   */
-  Object decode(byte[] bytes) throws IOException;
+    /**
+     * Decodes one complete payload, rejecting invalid types, lengths, nesting or trailing bytes.
+     *
+     * @param bytes encoded bytes to read or write
+     * @return a DataMap or, for Zero, a DataArray
+     * @throws IOException if encoding, protocol validation, size bounds or network I/O fails
+     */
+    Object decode(byte[] bytes) throws IOException;
 }

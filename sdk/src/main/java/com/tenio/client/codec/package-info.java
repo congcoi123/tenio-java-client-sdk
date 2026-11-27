@@ -22,5 +22,5 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 */
 
-/** Independent Zero and MessagePack serializers and bounded TenIO packet framing. */
+/** Common-derived Zero/MessagePack adapters and bounded TenIO packet framing. */
 package com.tenio.client.codec;

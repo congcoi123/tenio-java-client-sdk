@@ -1,6 +1,6 @@
 # SDK design
 
-The SDK implements the Core 1.1.0 wire protocol independently. It does not depend on Core, Guava, Netty, Jetty, MessagePack libraries, LibGDX or annotation scanning. Server examples retain the server's Java 21 requirement while all SDK and tool production classes target Java 7.
+The SDK reuses Common data serialization through its Java 7 source port. Its standalone artifact does not depend on Core, Guava, Netty, Jetty, a separately installed MessagePack JAR, LibGDX or annotation scanning. Server examples retain the server's Java 21 requirement while all SDK and tool production classes target Java 7.
 
 ## Connection ownership
 
@@ -23,3 +23,5 @@ Authentication, command codes, event names, heartbeat bodies, room requests and 
 The example-14 protocol intentionally exercises framework capabilities through public SDK methods. Server scheduling and monitoring remain server-owned features. The local SDK window is a client test tool, not a remote administration service.
 
 WebSocket writes enforce Core 1.1.0's 1 MiB message limit before emitting any frame. The TenIO header counts toward that limit. Each fragment has its own mask and continuation framing, and a message write remains serialized with other data/control writes.
+
+The codec facade delegates to the source port described in [Common data reuse](common-data-port.md). DataMap/DataArray are convenience adapters; wire serialization is owned by the reused Common utilities.

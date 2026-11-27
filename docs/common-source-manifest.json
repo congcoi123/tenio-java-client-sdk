@@ -1,0 +1,115 @@
+{
+  "source_artifact": "tenio-common:1.0.0",
+  "files": [
+    {
+      "source": "src/main/java/com/tenio/common/data/DataCollection.java",
+      "destination": "sdk/src/main/java/com/tenio/client/data/DataCollection.java",
+      "source_sha256": "82611457f4d5220d2c1471a2f0157a9c9fd6aca80881b742fd426daf59e3f02f"
+    },
+    {
+      "source": "src/main/java/com/tenio/common/data/DataType.java",
+      "destination": "sdk/src/main/java/com/tenio/client/data/DataType.java",
+      "source_sha256": "a76700ce0f21ce4e5edbbab59ea002e7a65efd9e4c7b906509f7987a285d92c4"
+    },
+    {
+      "source": "src/main/java/com/tenio/common/data/DataUtility.java",
+      "destination": "sdk/src/main/java/com/tenio/client/data/DataUtility.java",
+      "source_sha256": "123128ec56ad883697aee4294d465a035709a5972c79201b4c6137cacbfb83d3"
+    },
+    {
+      "source": "src/main/java/com/tenio/common/data/ImmutableSnapshot.java",
+      "destination": "sdk/src/main/java/com/tenio/client/data/ImmutableSnapshot.java",
+      "source_sha256": "93084fe24fbc78ac68af47da35260fa61f18397cd2ae6e00110a5d11d84464a8"
+    },
+    {
+      "source": "src/main/java/com/tenio/common/data/common/CommonArray.java",
+      "destination": "sdk/src/main/java/com/tenio/client/data/common/CommonArray.java",
+      "source_sha256": "cefaa87fa548e7c1fe8653ba9909eeb7b49c1e0f6eff2e68ca865b27a48b5190"
+    },
+    {
+      "source": "src/main/java/com/tenio/common/data/common/CommonMap.java",
+      "destination": "sdk/src/main/java/com/tenio/client/data/common/CommonMap.java",
+      "source_sha256": "2838a1330b044b758ab3b411db39c7f743f28a2dfbaba0f2e141ea3ccf5134c2"
+    },
+    {
+      "source": "src/main/java/com/tenio/common/data/msgpack/MsgPackUtility.java",
+      "destination": "sdk/src/main/java/com/tenio/client/data/msgpack/MsgPackUtility.java",
+      "source_sha256": "a4fae71111579141ec75e96647d854879569fe6705e3cadff316c42ee5289225"
+    },
+    {
+      "source": "src/main/java/com/tenio/common/data/msgpack/element/MsgPackMap.java",
+      "destination": "sdk/src/main/java/com/tenio/client/data/msgpack/element/MsgPackMap.java",
+      "source_sha256": "a6204cca1de76f922e7e5a47ee269e3c3b9f0647104671f553641f8edc211fdb"
+    },
+    {
+      "source": "src/main/java/com/tenio/common/data/zero/ReadonlyZeroArray.java",
+      "destination": "sdk/src/main/java/com/tenio/client/data/zero/ReadonlyZeroArray.java",
+      "source_sha256": "660b0f7e8d7e31fccdc400c45163a0fcac373361675cb571a3047f1e1795bbc3"
+    },
+    {
+      "source": "src/main/java/com/tenio/common/data/zero/ReadonlyZeroMap.java",
+      "destination": "sdk/src/main/java/com/tenio/client/data/zero/ReadonlyZeroMap.java",
+      "source_sha256": "db1664c0d071de9450909ee0a4700b448c8e4c4c6e9224a07e0a263373916962"
+    },
+    {
+      "source": "src/main/java/com/tenio/common/data/zero/ZeroArray.java",
+      "destination": "sdk/src/main/java/com/tenio/client/data/zero/ZeroArray.java",
+      "source_sha256": "282e9e901b8bcf341c5602b6ff9236704d3d92f1c762e23caf7d5bd3bf6fda62"
+    },
+    {
+      "source": "src/main/java/com/tenio/common/data/zero/ZeroElement.java",
+      "destination": "sdk/src/main/java/com/tenio/client/data/zero/ZeroElement.java",
+      "source_sha256": "54dd32f753a25c32092fea75ea3f6c867cb1a7e2e8c3087f1a28a36f25acff85"
+    },
+    {
+      "source": "src/main/java/com/tenio/common/data/zero/ZeroMap.java",
+      "destination": "sdk/src/main/java/com/tenio/client/data/zero/ZeroMap.java",
+      "source_sha256": "290b5dcaf613ffe29fd27ae60ca8417ade1bae4d6f65f343664a42f80ec6c458"
+    },
+    {
+      "source": "src/main/java/com/tenio/common/data/zero/ZeroType.java",
+      "destination": "sdk/src/main/java/com/tenio/client/data/zero/ZeroType.java",
+      "source_sha256": "3c4e8545351fcde73c695c0c47eec08e96fca516ccf9e643db98cd0ec4d74aec"
+    },
+    {
+      "source": "src/main/java/com/tenio/common/data/zero/implement/ReadonlyZeroArrayImpl.java",
+      "destination": "sdk/src/main/java/com/tenio/client/data/zero/implement/ReadonlyZeroArrayImpl.java",
+      "source_sha256": "5ec781cc9a59da0c25ea0391a9f1f7610574d087afb6bb5de5aa99b2ebdec7cf"
+    },
+    {
+      "source": "src/main/java/com/tenio/common/data/zero/implement/ReadonlyZeroMapImpl.java",
+      "destination": "sdk/src/main/java/com/tenio/client/data/zero/implement/ReadonlyZeroMapImpl.java",
+      "source_sha256": "ff03891ce5fea67b04fa580a22478a55922bc33fbafc128d34f7d982779d3f37"
+    },
+    {
+      "source": "src/main/java/com/tenio/common/data/zero/implement/ZeroArrayImpl.java",
+      "destination": "sdk/src/main/java/com/tenio/client/data/zero/implement/ZeroArrayImpl.java",
+      "source_sha256": "db736c7e021b0a39a490e8028354921e904a9f286f345b3e8055c0e9aaa5df55"
+    },
+    {
+      "source": "src/main/java/com/tenio/common/data/zero/implement/ZeroElementImpl.java",
+      "destination": "sdk/src/main/java/com/tenio/client/data/zero/implement/ZeroElementImpl.java",
+      "source_sha256": "f8b39578f7613329996342768b85cf338e1e766c574c69bec057f883e137a843"
+    },
+    {
+      "source": "src/main/java/com/tenio/common/data/zero/implement/ZeroMapImpl.java",
+      "destination": "sdk/src/main/java/com/tenio/client/data/zero/implement/ZeroMapImpl.java",
+      "source_sha256": "5237d380b419dee355baf5a88beb47c40f85cdfc14670a57ba6a3bb74f7a88c2"
+    },
+    {
+      "source": "src/main/java/com/tenio/common/data/zero/utility/ZeroUtility.java",
+      "destination": "sdk/src/main/java/com/tenio/client/data/zero/utility/ZeroUtility.java",
+      "source_sha256": "7c744cbb38cc2c9561e2ac65704af219ff8f7d4894948af928ca326cdf6a62a7"
+    },
+    {
+      "source": "src/main/java/com/tenio/common/exception/MsgPackOperationException.java",
+      "destination": "sdk/src/main/java/com/tenio/client/exception/MsgPackOperationException.java",
+      "source_sha256": "df09e4a981cab54181d31bf0a522a50a71a483fa24e947e765e517c0a1e873ec"
+    },
+    {
+      "source": "src/main/java/com/tenio/common/exception/UnsupportedMsgPackDataTypeException.java",
+      "destination": "sdk/src/main/java/com/tenio/client/exception/UnsupportedMsgPackDataTypeException.java",
+      "source_sha256": "e55439f7eaea5e956b6122bb00b2c04fbdeec104e428b5a3f625c411daa52e9e"
+    }
+  ]
+}

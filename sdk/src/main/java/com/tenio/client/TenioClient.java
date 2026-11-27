@@ -261,7 +261,7 @@ public final class TenioClient implements Closeable {
    * IllegalStateException; false means local queue rejection and permits application-controlled
    * retry.
    *
-   * @param data application payload; use DataMap, or DataArray with the Zero format
+   * @param data SDK map/array or a ported Common container matching the wire format
    * @return true if queued locally; false if the bounded writer rejected the packet
    * @throws IOException if encoding, protocol validation, size bounds or network I/O fails
    * @throws IllegalStateException if the required connection/registration state is unavailable
@@ -277,7 +277,7 @@ public final class TenioClient implements Closeable {
    * IllegalStateException; false means local queue rejection and permits application-controlled
    * retry.
    *
-   * @param data application payload; use DataMap, or DataArray with the Zero format
+   * @param data SDK map/array or a ported Common container matching the wire format
    * @param format wire serialization format used for this message
    * @return true if queued locally; false if the bounded writer rejected the packet
    * @throws IOException if encoding, protocol validation, size bounds or network I/O fails
@@ -395,7 +395,7 @@ public final class TenioClient implements Closeable {
    * values are serialized before return.
    *
    * @param code application command code encoded as a short op field
-   * @param data application payload; use DataMap, or DataArray with the Zero format
+   * @param data SDK map/array or a ported Common container matching the wire format
    * @return true if queued locally; false on local backpressure
    * @throws IOException if encoding, protocol validation, size bounds or network I/O fails
    * @throws IllegalStateException if the required connection/registration state is unavailable
@@ -489,7 +489,7 @@ public final class TenioClient implements Closeable {
    * Queues an application datagram wrapped with integer u and nested d fields using the registered
    * convey ID. Delivery, ordering and acknowledgement are not guaranteed by UDP.
    *
-   * @param data application payload; use DataMap, or DataArray with the Zero format
+   * @param data SDK map/array or a ported Common container matching the wire format
    * @return true if queued locally; false on UDP writer backpressure
    * @throws IOException if encoding, protocol validation, size bounds or network I/O fails
    * @throws IllegalStateException if the required connection/registration state is unavailable

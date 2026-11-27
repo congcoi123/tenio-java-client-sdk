@@ -1,10 +1,10 @@
 # TenIO Java Client SDK
 
-A standalone, dependency-free Java client for TenIO Core 1.1.0. The SDK runs on Java 7 and newer, registers events explicitly, and lets the application choose the thread that receives callbacks. Use it in a console application, Swing tool, LibGDX game or another Java framework.
+A standalone Java client for TenIO Core 1.1.0. The SDK runs on Java 7 and newer, registers events explicitly, and lets the application choose the thread that receives callbacks. Use it in a console application, Swing tool, LibGDX game or another Java framework.
 
 | Module | Purpose | Runtime |
 | --- | --- | --- |
-| `sdk` → `tenio-client` | TCP, TLS, WebSocket, UDP, Zero/MessagePack, HTTP, state and recovery helpers | Java 7+, standard library only |
+| `sdk` → `tenio-client` | TCP, TLS, WebSocket, UDP, Zero/MessagePack, HTTP, state and recovery helpers | Java 7+, bundled MessagePack |
 | `tools` → `tenio-client-tools` | Console, native-style Swing window and executable example-14 walkthrough | Java 7+, SDK |
 | `compatibility-tests` | Core serializer interoperability and real server walkthroughs | Java 21 server; selectable client JVM |
 
@@ -16,7 +16,8 @@ Build the SDK with JDK 17 and Maven 3.9+. `--release 7` checks both Java syntax 
 mvn clean install
 ```
 
-This runs tests and creates binary, source and JavaDoc JARs. JavaDocs use full doclint and fail the build on warnings. There are no SDK runtime dependencies to copy alongside `tenio-client-1.0.0.jar`.
+This runs tests and creates binary, source and JavaDoc JARs. JavaDocs use full doclint and fail the build on warnings. The SDK JAR bundles and relocates its Java 7-compatible MessagePack library. No extra runtime JAR
+is needed alongside `tenio-client-1.0.0.jar`. The source build resolves that library through Maven.
 
 After installing locally, add:
 
@@ -29,6 +30,17 @@ After installing locally, add:
 ```
 
 These coordinates describe this new project; this package does not publish it to Maven Central.
+
+## Shared Common data layer
+
+Zero and MessagePack serialization now reuse the supplied TenIO Common data sources, ported to
+Java 7 under SDK packages. The SDK no longer maintains independent wire codecs. Existing
+`DataMap`/`DataArray` calls remain supported, and native `ZeroMap`, `ZeroArray` and `MsgPackMap`
+roots can be sent directly. Events are still registered manually.
+
+See the [Common data port guide](docs/common-data-port.md) for native-container examples, package
+mapping, source provenance, bounds and Java 7 adaptations. Third-party licensing is described in
+[notices](THIRD-PARTY-NOTICES.md).
 
 ## Connect and register events
 

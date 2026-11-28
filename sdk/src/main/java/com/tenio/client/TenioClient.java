@@ -27,6 +27,7 @@ package com.tenio.client;
 import com.tenio.client.codec.WireFormat;
 import com.tenio.client.data.DataMap;
 import com.tenio.client.internal.WebSocketConnection;
+import com.tenio.client.internal.ProtocolConstants;
 
 import javax.net.ssl.SSLParameters;
 import javax.net.ssl.SSLSocket;
@@ -57,6 +58,14 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public final class TenioClient implements Closeable {
 
+    private static final String TLS_1_2_PROTOCOL = "TLSv1.2";
+    private static final String TLS_1_3_PROTOCOL = "TLSv1.3";
+    private static final int DEFAULT_EVENT_CAPACITY = 512;
+    private static final int MINIMUM_EVENT_CAPACITY = 2;
+    private static final int UNREGISTERED_CONVEY_ID = -1;
+    private static final int NO_READ_TIMEOUT = 0;
+
+
     private final Object lifecycle = new Object();
     private final ArrayBlockingQueue<ClientEvent> events;
     private final EnumMap<ClientEvent.Type, CopyOnWriteArrayList<ClientListener>> listeners = new EnumMap<>(ClientEvent.Type.class);
@@ -77,7 +86,7 @@ public final class TenioClient implements Closeable {
      * Creates a client with a 512-event bounded queue and no active network or heartbeat workers.
      */
     public TenioClient() {
-        this(512);
+        this(DEFAULT_EVENT_CAPACITY);
     }
 
     /**
@@ -88,7 +97,7 @@ public final class TenioClient implements Closeable {
      * @throws IllegalArgumentException if eventCapacity is less than two
      */
     public TenioClient(int eventCapacity) {
-        if (eventCapacity < 2) {
+        if (eventCapacity < MINIMUM_EVENT_CAPACITY) {
             throw new IllegalArgumentException("Event capacity must be at least two");
         }
         events = new ArrayBlockingQueue<ClientEvent>(eventCapacity);
@@ -537,8 +546,8 @@ public final class TenioClient implements Closeable {
 
     private boolean enqueueUdp(Connection c, Udp u, Object envelope) throws IOException {
         byte[] bytes = c.options.codec.encode(new Message(envelope, c.options.format), false);
-        if (bytes.length > 65507) {
-            throw new IOException("UDP datagram exceeds 65507 bytes");
+        if (bytes.length > ProtocolConstants.MAX_UDP_DATAGRAM_BYTES) {
+            throw new IOException("UDP datagram exceeds " + ProtocolConstants.MAX_UDP_DATAGRAM_BYTES + " bytes");
         }
         boolean accepted = u.writes.offer(bytes);
         if (!accepted) {
@@ -595,7 +604,7 @@ public final class TenioClient implements Closeable {
             String scheme = uri.getScheme();
             int port = uri.getPort();
             if (port < 0) {
-                port = "wss".equals(scheme) ? 443 : 80;
+                port = "wss".equals(scheme) ? ProtocolConstants.DEFAULT_HTTPS_PORT : ProtocolConstants.DEFAULT_HTTP_PORT;
             }
             Socket raw = new Socket();
             synchronized (lifecycle) {
@@ -617,7 +626,7 @@ public final class TenioClient implements Closeable {
                 ssl.setSSLParameters(parameters);
                 java.util.List<String> protocols = new java.util.ArrayList<String>();
                 for (String protocol : ssl.getSupportedProtocols()) {
-                    if ("TLSv1.3".equals(protocol) || "TLSv1.2".equals(protocol)) {
+                    if (TLS_1_3_PROTOCOL.equals(protocol) || TLS_1_2_PROTOCOL.equals(protocol)) {
                         protocols.add(protocol);
                     }
                 }
@@ -631,10 +640,10 @@ public final class TenioClient implements Closeable {
             c.input = socket.getInputStream();
             c.output = socket.getOutputStream();
             if (c.webSocket) {
-                c.ws = new WebSocketConnection(c.input, c.output, c.options.maximumPacket + 5);
+                c.ws = new WebSocketConnection(c.input, c.output, c.options.maximumPacket + ProtocolConstants.MAX_PACKET_HEADER_BYTES);
                 c.ws.handshake(uri);
             }
-            socket.setSoTimeout(0);
+            socket.setSoTimeout(NO_READ_TIMEOUT);
             synchronized (lifecycle) {
                 if (c.closed) {
                     return;
@@ -709,7 +718,8 @@ public final class TenioClient implements Closeable {
     }
 
     private void readUdp(Connection c, Udp u) {
-        byte[] buffer = new byte[Math.min(65507, c.options.maximumPacket + 6)];
+        byte[] buffer = new byte[Math.min(ProtocolConstants.MAX_UDP_DATAGRAM_BYTES,
+                c.options.maximumPacket + ProtocolConstants.MAX_PACKET_HEADER_BYTES + ProtocolConstants.OVERSIZE_PROBE_BYTES)];
         try {
             while (!u.closed && !c.closed) {
                 DatagramPacket packet = new DatagramPacket(buffer, buffer.length);
@@ -889,12 +899,12 @@ public final class TenioClient implements Closeable {
         final WriteQueue writes;
         KeepAliveTask keepAlive;
         volatile boolean closed;
-        volatile int convey = -1;
+        volatile int convey = UNREGISTERED_CONVEY_ID;
         volatile Thread writer;
 
         Udp(Connection c, String host, int port, long id) throws IOException {
             this.id = id;
-            if (port < 1 || port > 65535) {
+            if (port < 1 || port > ProtocolConstants.MAX_PORT) {
                 throw new IllegalArgumentException("UDP port");
             }
             socket = new DatagramSocket();

@@ -245,21 +245,6 @@ java -jar tools/target/tenio-client-tools-1.0.0-jar-with-dependencies.jar --show
 
 The server accepts a local demonstration name rather than real account authentication. Its room/channel/ready protocol is an example, not a mandatory SDK command vocabulary. Recovery snapshots are application-defined; this demo does not claim durable replay or automatic recovery of arbitrary game state.
 
-## Verification
-
-```sh
-# SDK + tool tests, strict API JavaDocs, Java 7 bytecode/API target.
-mvn clean install
-
-# Run all built unit tests directly on an actual Java 7 JVM (Python 3 helper).
-python3 scripts/test-java7.py /path/to/java7/bin/java
-
-# With Core and updated examples already installed locally; run Maven with JDK 21.
-mvn -f compatibility-tests/pom.xml test -Dsdk.test.java=/path/to/java7/bin/java
-```
-
-See [verification](docs/verification.md) for actual checks and their limits, and [design](docs/design.md) for lifecycle and protocol decisions. The source and JavaDoc JARs accompany the binaries; generated documentation is also under each module's `target/reports/apidocs`.
-
 ## License
 
 [MIT](LICENSE).

@@ -28,99 +28,100 @@ import com.tenio.client.ClientEvent;
 import com.tenio.client.ClientListener;
 import com.tenio.client.TenioClient;
 import com.tenio.client.util.DebugText;
+
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** Standalone console debugger. The main thread pumps explicitly registered events. */
+/**
+ * Standalone console debugger. The main thread pumps explicitly registered events.
+ */
 public final class ConsoleClient {
-  private ConsoleClient() {}
 
-  /**
-   * Starts the documented console, desktop or finite showcase entry point. Network event listeners
-   * are registered explicitly and no annotation scanning is performed.
-   *
-   * @param args command-line arguments described in the README; use an empty array for defaults
-   * @throws Exception if command arguments, protocol checks or the walkthrough fail
-   */
-  public static void main(String[] args) throws Exception {
-    final TenioClient client = new TenioClient();
-    final ToolCommands commands = new ToolCommands(client);
-    final AtomicBoolean running = new AtomicBoolean(true);
-    final ExecutorService worker =
-        Executors.newSingleThreadExecutor(
-            new ThreadFactory() {
-              public Thread newThread(Runnable r) {
-                Thread t = new Thread(r, "tenio-console-commands");
-                t.setDaemon(true);
-                return t;
-              }
-            });
-    for (ClientEvent.Type type : ClientEvent.Type.values()) {
-      client.addEventListener(
-          type,
-          new ClientListener() {
-            public void onEvent(ClientEvent e) {
-              System.out.println(
-                  e
-                      + (e.getMessage() == null
-                          ? ""
-                          : " " + DebugText.format(e.getMessage().getData())));
-            }
-          });
+    private ConsoleClient() {
     }
-    System.out.println("TenIO Java Client — enter help or quit");
-    System.out.println(ToolCommands.help());
-    Thread input =
-        new Thread(
-            new Runnable() {
-              public void run() {
-                try {
-                  BufferedReader reader =
-                      new BufferedReader(new InputStreamReader(System.in, "UTF-8"));
-                  String line;
-                  while (running.get() && (line = reader.readLine()) != null) {
-                    final String command = line;
-                    if ("quit".equals(command.trim())) {
-                      running.set(false);
-                      break;
-                    }
-                    worker.execute(
-                        new Runnable() {
-                          public void run() {
-                            try {
-                              System.out.println(commands.execute(command));
-                            } catch (Exception e) {
-                              System.out.println(
-                                  "Command failed: "
-                                      + e.getClass().getSimpleName()
-                                      + " (check types and connection state)");
+
+    /**
+     * Starts the documented console, desktop or finite showcase entry point. Network event listeners
+     * are registered explicitly and no annotation scanning is performed.
+     *
+     * @param args command-line arguments described in the README; use an empty array for defaults
+     * @throws Exception if command arguments, protocol checks or the walkthrough fail
+     */
+    public static void main(String[] args) throws Exception {
+        final TenioClient client = new TenioClient();
+        final ToolCommands commands = new ToolCommands(client);
+        final AtomicBoolean running = new AtomicBoolean(true);
+        final ExecutorService worker = Executors.newSingleThreadExecutor(new ThreadFactory() {
+                                                                             public Thread newThread(Runnable r) {
+                                                                                 Thread t = new Thread(r, "tenio-console-commands");
+                                                                                 t.setDaemon(true);
+                                                                                 return t;
+                                                                             }
+                                                                         }
+        );
+        for (ClientEvent.Type type : ClientEvent.Type.values()) {
+            client.addEventListener(
+                    type, new ClientListener() {
+                        public void onEvent(ClientEvent e) {
+                            System.out.println(e
+                                    + (e.getMessage() == null
+                                    ? ""
+                                    : " " + DebugText.format(e.getMessage().getData()))
+                            );
+                        }
+                    });
+        }
+        System.out.println("TenIO Java Client — enter help or quit");
+        System.out.println(ToolCommands.help());
+        Thread input = new Thread(
+                new Runnable() {
+                    public void run() {
+                        try {
+                            BufferedReader reader = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
+                            String line;
+                            while (running.get() && (line = reader.readLine()) != null) {
+                                final String command = line;
+                                if ("quit".equals(command.trim())) {
+                                    running.set(false);
+                                    break;
+                                }
+                                worker.execute(new Runnable() {
+                                    public void run() {
+                                        try {
+                                            System.out.println(commands.execute(command));
+                                        } catch (Exception e) {
+                                            System.out.println("Command failed: "
+                                                    + e.getClass().getSimpleName()
+                                                    + " (check types and connection state)"
+                                            );
+                                        }
+                                    }
+                                });
                             }
-                          }
-                        });
-                  }
-                } catch (IOException e) {
-                  System.err.println("Console input closed");
-                } finally {
-                  running.set(false);
-                }
-              }
-            },
-            "tenio-console-input");
-    input.setDaemon(true);
-    input.start();
-    try {
-      while (running.get()) {
-        client.pollEvents(100);
-        Thread.sleep(5);
-      }
-    } finally {
-      client.close();
-      worker.shutdownNow();
+                        } catch (IOException e) {
+                            System.err.println("Console input closed");
+                        } finally {
+                            running.set(false);
+                        }
+                    }
+                },
+                "tenio-console-input");
+        input.setDaemon(true);
+        input.start();
+        try {
+            while (running.get()) {
+                client.pollEvents(100);
+                Thread.sleep(5);
+            }
+        } finally {
+            client.close();
+            worker.shutdownNow();
+        }
     }
-  }
 }

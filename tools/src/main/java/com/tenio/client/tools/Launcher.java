@@ -26,24 +26,28 @@ package com.tenio.client.tools;
 
 import java.util.Arrays;
 
-/** Launch with --console, --showcase [address http-url format], or no arguments for Swing. */
+/**
+ * Launch with --console, --showcase [address http-url format], or no arguments for Swing.
+ */
 public final class Launcher {
-  private Launcher() {}
 
-  /**
-   * Starts the documented console, desktop or finite showcase entry point. Network event listeners
-   * are registered explicitly and no annotation scanning is performed.
-   *
-   * @param args command-line arguments described in the README; use an empty array for defaults
-   * @throws Exception if command arguments, protocol checks or the walkthrough fail
-   */
-  public static void main(String[] args) throws Exception {
-    if (args.length > 0 && "--console".equals(args[0])) {
-      ConsoleClient.main(Arrays.copyOfRange(args, 1, args.length));
-    } else if (args.length > 0 && "--showcase".equals(args[0])) {
-      ShowcaseClient.main(Arrays.copyOfRange(args, 1, args.length));
-    } else {
-      DesktopClient.main(args);
+    private Launcher() {
     }
-  }
+
+    /**
+     * Starts the documented console, desktop or finite showcase entry point. Network event listeners
+     * are registered explicitly and no annotation scanning is performed.
+     *
+     * @param args command-line arguments described in the README; use an empty array for defaults
+     * @throws Exception if command arguments, protocol checks or the walkthrough fail
+     */
+    public static void main(String[] args) throws Exception {
+        if (args.length > 0 && "--console".equals(args[0])) {
+            ConsoleClient.main(Arrays.copyOfRange(args, 1, args.length));
+        } else if (args.length > 0 && "--showcase".equals(args[0])) {
+            ShowcaseClient.main(Arrays.copyOfRange(args, 1, args.length));
+        } else {
+            DesktopClient.main(args);
+        }
+    }
 }

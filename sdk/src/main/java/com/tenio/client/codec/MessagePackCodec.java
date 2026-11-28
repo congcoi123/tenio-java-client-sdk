@@ -26,6 +26,7 @@ package com.tenio.client.codec;
 
 import com.tenio.client.data.msgpack.MsgPackUtility;
 import com.tenio.client.data.msgpack.element.MsgPackMap;
+import com.tenio.client.internal.ProtocolConstants;
 
 import java.io.IOException;
 import java.util.IdentityHashMap;
@@ -45,7 +46,7 @@ public final class MessagePackCodec implements MessageCodec {
      * @param maximumBytes maximum encoded or decoded payload bytes
      */
     public MessagePackCodec(int maximumBytes) {
-        if (maximumBytes < 3) {
+        if (maximumBytes < ProtocolConstants.MIN_PAYLOAD_BYTES) {
             throw new IllegalArgumentException("maximumBytes");
         }
         limit = maximumBytes;

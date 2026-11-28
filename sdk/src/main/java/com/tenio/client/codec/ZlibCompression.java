@@ -35,6 +35,9 @@ import java.util.zip.Inflater;
  */
 public final class ZlibCompression implements PayloadTransform {
 
+    private static final int INFLATE_BUFFER_BYTES = 4096;
+
+
     /**
      * Creates an empty stateless bounded zlib transform.
      */
@@ -77,7 +80,7 @@ public final class ZlibCompression implements PayloadTransform {
         CodecSupport.Output out = new CodecSupport.Output(maximumBytes);
         try {
             inflater.setInput(source);
-            byte[] block = new byte[4096];
+            byte[] block = new byte[INFLATE_BUFFER_BYTES];
             while (!inflater.finished()) {
                 int n = inflater.inflate(block);
                 if (n == 0) {

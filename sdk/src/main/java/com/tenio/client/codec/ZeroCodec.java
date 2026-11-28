@@ -28,6 +28,7 @@ import com.tenio.client.data.DataCollection;
 import com.tenio.client.data.zero.ZeroArray;
 import com.tenio.client.data.zero.ZeroMap;
 import com.tenio.client.data.zero.utility.ZeroUtility;
+import com.tenio.client.internal.ProtocolConstants;
 
 import java.io.IOException;
 import java.util.IdentityHashMap;
@@ -47,7 +48,7 @@ public final class ZeroCodec implements MessageCodec {
      * @param maximumBytes maximum encoded or decoded payload bytes
      */
     public ZeroCodec(int maximumBytes) {
-        if (maximumBytes < 3) {
+        if (maximumBytes < ProtocolConstants.MIN_PAYLOAD_BYTES) {
             throw new IllegalArgumentException("maximumBytes");
         }
         limit = maximumBytes;

@@ -27,6 +27,7 @@ package com.tenio.client;
 import com.tenio.client.codec.PacketCodec;
 import com.tenio.client.codec.PayloadTransform;
 import com.tenio.client.codec.WireFormat;
+import com.tenio.client.internal.ProtocolConstants;
 
 import javax.net.ssl.SSLSocketFactory;
 import java.net.URI;
@@ -35,6 +36,12 @@ import java.net.URI;
  * Immutable per-connection settings. TLS uses the platform trust store and hostname verification.
  */
 public final class ClientOptions {
+
+    private static final int DEFAULT_CONNECT_TIMEOUT_MILLIS = 5000;
+    private static final int DEFAULT_MAXIMUM_PACKET_BYTES = 1024 * 1024;
+    private static final int DEFAULT_QUEUE_CAPACITY = 128;
+    private static final int DEFAULT_MAXIMUM_QUEUED_BYTES = 4 * 1024 * 1024;
+
 
     final URI address;
     final WireFormat format;
@@ -78,10 +85,10 @@ public final class ClientOptions {
 
         private final URI address;
         private WireFormat format = WireFormat.ZERO;
-        private int timeout = 5000,
-                packet = 1024 * 1024,
-                queue = 128,
-                bytes = 4 * 1024 * 1024,
+        private int timeout = DEFAULT_CONNECT_TIMEOUT_MILLIS,
+                packet = DEFAULT_MAXIMUM_PACKET_BYTES,
+                queue = DEFAULT_QUEUE_CAPACITY,
+                bytes = DEFAULT_MAXIMUM_QUEUED_BYTES,
                 threshold;
         private PayloadTransform compressor, encryptor;
         private SSLSocketFactory ssl = (SSLSocketFactory) SSLSocketFactory.getDefault();
@@ -208,13 +215,13 @@ public final class ClientOptions {
                     || address.getHost() == null
                     || address.getUserInfo() != null
                     || address.getFragment() != null
-                    || address.getPort() > 65535
+                    || address.getPort() > ProtocolConstants.MAX_PORT
                     || address.getPort() == 0
                     || timeout < 1
-                    || packet < 3
-                    || packet > 16 * 1024 * 1024
+                    || packet < ProtocolConstants.MIN_PAYLOAD_BYTES
+                    || packet > ProtocolConstants.MAX_PAYLOAD_BYTES
                     || queue < 1
-                    || bytes < packet + 5
+                    || bytes < packet + ProtocolConstants.MAX_PACKET_HEADER_BYTES
                     || format == null
                     || ssl == null
                     || threshold < 0

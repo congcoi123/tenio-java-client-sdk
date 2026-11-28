@@ -51,10 +51,10 @@ public enum WireFormat {
      * @return the matching wire format
      */
     public static WireFormat getByValue(int id) {
-        if (id == 0) {
+        if (id == ZERO.id) {
             return ZERO;
         }
-        if (id == 1) {
+        if (id == MESSAGE_PACK.id) {
             return MESSAGE_PACK;
         }
         throw new IllegalArgumentException("Unsupported wire format");

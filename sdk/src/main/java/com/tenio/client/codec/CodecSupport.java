@@ -31,6 +31,8 @@ import java.util.IdentityHashMap;
 
 final class CodecSupport {
 
+    private static final int MAX_NESTING_DEPTH = 64;
+
     static void require(boolean value, String message) throws IOException {
         if (!value) {
             throw new IOException(message);
@@ -38,7 +40,7 @@ final class CodecSupport {
     }
 
     static void enter(Object value, int depth, IdentityHashMap<Object, Boolean> visiting) throws IOException {
-        require(depth <= 64, "Nesting limit exceeded");
+        require(depth <= MAX_NESTING_DEPTH, "Nesting limit exceeded");
         require(!visiting.containsKey(value), "Cyclic payload");
         visiting.put(value, Boolean.TRUE);
     }

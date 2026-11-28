@@ -45,6 +45,52 @@ import java.util.Map;
  */
 public final class WebSocketConnection {
 
+    private static final String BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    private static final String ACCEPT_KEY_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
+    private static final int BASE64_INPUT_BLOCK_BYTES = 3;
+    private static final int BASE64_LAST_INPUT_OFFSET = BASE64_INPUT_BLOCK_BYTES - 1;
+    private static final int BASE64_FIRST_SHIFT = 2;
+    private static final int BASE64_SECOND_SHIFT = 4;
+    private static final int BASE64_SYMBOL_BITS = 6;
+    private static final int BASE64_LOW_TWO_BITS_MASK = 0x03;
+    private static final int BASE64_LOW_FOUR_BITS_MASK = 0x0f;
+    private static final int BASE64_SYMBOL_MASK = 0x3f;
+    private static final int HANDSHAKE_NONCE_BYTES = 16;
+    private static final int HANDSHAKE_HEADER_LIMIT_BYTES = 16 * 1024;
+    private static final int WEBSOCKET_VERSION = 13;
+    private static final int HTTP_SWITCHING_PROTOCOLS = 101;
+    private static final int HEADER_START = 0;
+    private static final int HEADER_CR = 1;
+    private static final int HEADER_CRLF = 2;
+    private static final int HEADER_CRLF_CR = 3;
+    private static final int HEADER_COMPLETE = 4;
+    private static final int OPCODE_CONTINUATION = 0x00;
+    private static final int OPCODE_BINARY = 0x02;
+    private static final int OPCODE_CLOSE = 0x08;
+    private static final int OPCODE_PING = 0x09;
+    private static final int OPCODE_PONG = 0x0a;
+    private static final int FIN_FLAG = 0x80;
+    private static final int MASK_FLAG = 0x80;
+    private static final int RESERVED_FLAGS = 0x70;
+    private static final int OPCODE_MASK = 0x0f;
+    private static final int CONTROL_OPCODE_FLAG = 0x08;
+    private static final int PAYLOAD_LENGTH_MASK = 0x7f;
+    private static final int SHORT_LENGTH_MARKER = 126;
+    private static final int LONG_LENGTH_MARKER = 127;
+    private static final int MAX_CONTROL_PAYLOAD_BYTES = 125;
+    private static final int LONG_LENGTH_MINIMUM = ProtocolConstants.UNSIGNED_SHORT_MAX + 1;
+    private static final int MASK_KEY_BYTES = 4;
+    private static final int MASK_KEY_INDEX_MASK = MASK_KEY_BYTES - 1;
+    private static final int WRITE_BUFFER_BYTES = 4096;
+    private static final int CLOSE_STATUS_BYTES = Short.SIZE / Byte.SIZE;
+    private static final int FIRST_CLOSE_STATUS = 1000;
+    private static final int CLOSE_STATUS_LIMIT = 5000;
+    private static final int RESERVED_CLOSE_STATUS = 1004;
+    private static final int NO_CLOSE_STATUS = 1005;
+    private static final int ABNORMAL_CLOSE_STATUS = 1006;
+    private static final int TLS_FAILURE_CLOSE_STATUS = 1015;
+    private static final int RESERVED_CLOSE_STATUS_START = 1016;
+    private static final int APPLICATION_CLOSE_STATUS_START = 3000;
     private static final int FRAME_PAYLOAD_BYTES = 64 * 1024;
     private static final int CORE_MESSAGE_BYTES = 1024 * 1024;
 
@@ -71,16 +117,15 @@ public final class WebSocketConnection {
     }
 
     private static String base64(byte[] bytes) {
-        String alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
         StringBuilder out = new StringBuilder();
-        for (int i = 0; i < bytes.length; i += 3) {
-            int a = bytes[i] & 255,
-                    b = i + 1 < bytes.length ? bytes[i + 1] & 255 : 0,
-                    c = i + 2 < bytes.length ? bytes[i + 2] & 255 : 0;
-            out.append(alphabet.charAt(a >> 2))
-                    .append(alphabet.charAt(((a & 3) << 4) | (b >> 4)))
-                    .append(i + 1 < bytes.length ? alphabet.charAt(((b & 15) << 2) | (c >> 6)) : '=')
-                    .append(i + 2 < bytes.length ? alphabet.charAt(c & 63) : '=');
+        for (int i = 0; i < bytes.length; i += BASE64_INPUT_BLOCK_BYTES) {
+            int a = bytes[i] & ProtocolConstants.UNSIGNED_BYTE_MASK,
+                    b = i + 1 < bytes.length ? bytes[i + 1] & ProtocolConstants.UNSIGNED_BYTE_MASK : 0,
+                    c = i + BASE64_LAST_INPUT_OFFSET < bytes.length ? bytes[i + BASE64_LAST_INPUT_OFFSET] & ProtocolConstants.UNSIGNED_BYTE_MASK : 0;
+            out.append(BASE64_ALPHABET.charAt(a >> BASE64_FIRST_SHIFT))
+                    .append(BASE64_ALPHABET.charAt(((a & BASE64_LOW_TWO_BITS_MASK) << BASE64_SECOND_SHIFT) | (b >> BASE64_SECOND_SHIFT)))
+                    .append(i + 1 < bytes.length ? BASE64_ALPHABET.charAt(((b & BASE64_LOW_FOUR_BITS_MASK) << BASE64_FIRST_SHIFT) | (c >> BASE64_SYMBOL_BITS)) : '=')
+                    .append(i + BASE64_LAST_INPUT_OFFSET < bytes.length ? BASE64_ALPHABET.charAt(c & BASE64_SYMBOL_MASK) : '=');
         }
         return out.toString();
     }
@@ -105,11 +150,11 @@ public final class WebSocketConnection {
      * @throws IOException if encoding, protocol validation, size bounds or network I/O fails
      */
     public void handshake(URI uri) throws IOException {
-        byte[] nonce = new byte[16];
+        byte[] nonce = new byte[HANDSHAKE_NONCE_BYTES];
         random.nextBytes(nonce);
         String key = base64(nonce);
         String path = uri.getRawPath();
-        if (path == null || path.length() == 0) {
+        if (path == null || path.isEmpty()) {
             path = "/";
         }
         if (uri.getRawQuery() != null) {
@@ -119,7 +164,7 @@ public final class WebSocketConnection {
         if (host.indexOf(':') >= 0 && !host.startsWith("[")) {
             host = "[" + host + "]";
         }
-        if (uri.getPort() != -1) {
+        if (uri.getPort() != ProtocolConstants.UNSPECIFIED_PORT) {
             host += ":" + uri.getPort();
         }
         output.write(ascii("GET "
@@ -128,27 +173,30 @@ public final class WebSocketConnection {
                                 + host
                                 + "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: "
                                 + key
-                                + "\r\nSec-WebSocket-Version: 13\r\n\r\n"));
+                                + "\r\nSec-WebSocket-Version: " + WEBSOCKET_VERSION + "\r\n\r\n"));
         output.flush();
         ByteArrayOutputStream header = new ByteArrayOutputStream();
-        int state = 0;
-        while (state < 4) {
+        int state = HEADER_START;
+        while (state < HEADER_COMPLETE) {
             int b = input.read();
             if (b < 0) {
                 throw new EOFException("Incomplete WebSocket handshake");
             }
             header.write(b);
-            if (header.size() > 16384) {
+            if (header.size() > HANDSHAKE_HEADER_LIMIT_BYTES) {
                 throw new IOException("Handshake header limit exceeded");
             }
-            state = (state == 0 && b == 13)
-                            ? 1
-                            : (state == 1 && b == 10)
-                            ? 2
-                            : (state == 2 && b == 13) ? 3 : (state == 3 && b == 10) ? 4 : b == 13 ? 1 : 0;
+            state = (state == HEADER_START && b == '\r')
+                            ? HEADER_CR
+                            : (state == HEADER_CR && b == '\n')
+                            ? HEADER_CRLF
+                            : (state == HEADER_CRLF && b == '\r')
+                            ? HEADER_CRLF_CR
+                            : (state == HEADER_CRLF_CR && b == '\n')
+                            ? HEADER_COMPLETE : b == '\r' ? HEADER_CR : HEADER_START;
         }
-        String[] lines = header.toString(StandardCharsets.US_ASCII).split("\r\n");
-        if (!lines[0].matches("HTTP/1[.][01] 101(?: .*|$)")) {
+        String[] lines = header.toString(StandardCharsets.US_ASCII.name()).split("\r\n");
+        if (!lines[0].matches("HTTP/1[.][01] " + HTTP_SWITCHING_PROTOCOLS + "(?: .*|$)")) {
             throw new IOException("WebSocket upgrade was rejected");
         }
         Map<String, String> fields = new HashMap<String, String>();
@@ -165,7 +213,7 @@ public final class WebSocketConnection {
         }
         String expected;
         try {
-            expected = base64(MessageDigest.getInstance("SHA-1").digest(ascii(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")));
+            expected = base64(MessageDigest.getInstance("SHA-1").digest(ascii(key + ACCEPT_KEY_GUID)));
         } catch (NoSuchAlgorithmException e) {
             throw new IOException(e);
         }
@@ -195,7 +243,7 @@ public final class WebSocketConnection {
         do {
             int length = Math.min(FRAME_PAYLOAD_BYTES, bytes.length - offset);
             boolean last = offset + length == bytes.length;
-            writeFrame(offset == 0 ? 2 : 0, bytes, offset, length, last);
+            writeFrame(offset == 0 ? OPCODE_BINARY : OPCODE_CONTINUATION, bytes, offset, length, last);
             offset += length;
         } while (offset < bytes.length);
     }
@@ -206,24 +254,24 @@ public final class WebSocketConnection {
 
     private void writeFrame(int opcode, byte[] bytes, int offset, int n, boolean last) throws IOException {
         DataOutputStream out = new DataOutputStream(output);
-        out.writeByte((last ? 128 : 0) | opcode);
-        if (n <= 125) {
-            out.writeByte(128 | n);
-        } else if (n <= 65535) {
-            out.writeByte(128 | 126);
+        out.writeByte((last ? FIN_FLAG : 0) | opcode);
+        if (n <= MAX_CONTROL_PAYLOAD_BYTES) {
+            out.writeByte(MASK_FLAG | n);
+        } else if (n <= ProtocolConstants.UNSIGNED_SHORT_MAX) {
+            out.writeByte(MASK_FLAG | SHORT_LENGTH_MARKER);
             out.writeShort(n);
         } else {
-            out.writeByte(128 | 127);
+            out.writeByte(MASK_FLAG | LONG_LENGTH_MARKER);
             out.writeLong(n);
         }
-        byte[] mask = new byte[4];
+        byte[] mask = new byte[MASK_KEY_BYTES];
         random.nextBytes(mask);
         out.write(mask);
-        byte[] block = new byte[Math.min(4096, n)];
+        byte[] block = new byte[Math.min(WRITE_BUFFER_BYTES, n)];
         for (int i = 0; i < n; ) {
             int count = Math.min(block.length, n - i);
             for (int j = 0; j < count; j++) {
-                block[j] = (byte) (bytes[offset + i + j] ^ mask[(i + j) & 3]);
+                block[j] = (byte) (bytes[offset + i + j] ^ mask[(i + j) & MASK_KEY_INDEX_MASK]);
             }
             out.write(block, 0, count);
             i += count;
@@ -251,26 +299,26 @@ public final class WebSocketConnection {
                 return null;
             }
             int second = in.readUnsignedByte();
-            boolean fin = (first & 128) != 0;
-            int opcode = first & 15;
-            if ((first & 112) != 0 || (second & 128) != 0) {
+            boolean fin = (first & FIN_FLAG) != 0;
+            int opcode = first & OPCODE_MASK;
+            if ((first & RESERVED_FLAGS) != 0 || (second & MASK_FLAG) != 0) {
                 throw new IOException("Unsupported WebSocket frame flags");
             }
-            int marker = second & 127;
+            int marker = second & PAYLOAD_LENGTH_MASK;
             long size = marker;
-            if (marker == 126) {
+            if (marker == SHORT_LENGTH_MARKER) {
                 size = in.readUnsignedShort();
-                if (size < 126) {
+                if (size < SHORT_LENGTH_MARKER) {
                     throw new IOException("Non-canonical frame length");
                 }
-            } else if (marker == 127) {
+            } else if (marker == LONG_LENGTH_MARKER) {
                 size = in.readLong();
-                if (size < 65536) {
+                if (size < LONG_LENGTH_MINIMUM) {
                     throw new IOException("Invalid frame length");
                 }
             }
-            boolean control = (opcode & 8) != 0;
-            if (size > maximum || size < 0 || (control && (!fin || size > 125))) {
+            boolean control = (opcode & CONTROL_OPCODE_FLAG) != 0;
+            if (size > maximum || size < 0 || (control && (!fin || size > MAX_CONTROL_PAYLOAD_BYTES))) {
                 throw new IOException("WebSocket frame limit exceeded");
             }
             if (!control && message != null && size > maximum - message.size()) {
@@ -278,45 +326,45 @@ public final class WebSocketConnection {
             }
             byte[] data = new byte[(int) size];
             in.readFully(data);
-            if (opcode == 9) {
+            if (opcode == OPCODE_PING) {
                 synchronized (this) {
-                    writeFrame(10, data);
+                    writeFrame(OPCODE_PONG, data);
                 }
                 continue;
             }
-            if (opcode == 10) {
+            if (opcode == OPCODE_PONG) {
                 continue;
             }
-            if (opcode == 8) {
-                if (data.length == 1) {
+            if (opcode == OPCODE_CLOSE) {
+                if (data.length > 0 && data.length < CLOSE_STATUS_BYTES) {
                     throw new IOException("Invalid close frame");
                 }
-                if (data.length >= 2) {
-                    int code = ((data[0] & 255) << 8) | (data[1] & 255);
-                    if (code < 1000
-                            || code >= 5000
-                            || code == 1004
-                            || code == 1005
-                            || code == 1006
-                            || code == 1015
-                            || (code >= 1016 && code < 3000)) {
+                if (data.length >= CLOSE_STATUS_BYTES) {
+                    int code = ((data[0] & ProtocolConstants.UNSIGNED_BYTE_MASK) << Byte.SIZE) | (data[1] & ProtocolConstants.UNSIGNED_BYTE_MASK);
+                    if (code < FIRST_CLOSE_STATUS
+                            || code >= CLOSE_STATUS_LIMIT
+                            || code == RESERVED_CLOSE_STATUS
+                            || code == NO_CLOSE_STATUS
+                            || code == ABNORMAL_CLOSE_STATUS
+                            || code == TLS_FAILURE_CLOSE_STATUS
+                            || (code >= RESERVED_CLOSE_STATUS_START && code < APPLICATION_CLOSE_STATUS_START)) {
                         throw new IOException("Invalid close status");
                     }
                     try {
                         StandardCharsets.UTF_8
                                 .newDecoder()
                                 .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
-                                .decode(java.nio.ByteBuffer.wrap(data, 2, data.length - 2));
+                                .decode(java.nio.ByteBuffer.wrap(data, CLOSE_STATUS_BYTES, data.length - CLOSE_STATUS_BYTES));
                     } catch (java.nio.charset.CharacterCodingException failure) {
                         throw new IOException("Invalid close reason", failure);
                     }
                 }
                 synchronized (this) {
-                    writeFrame(8, data);
+                    writeFrame(OPCODE_CLOSE, data);
                 }
                 return null;
             }
-            if (opcode == 2) {
+            if (opcode == OPCODE_BINARY) {
                 if (message != null) {
                     throw new IOException("Unexpected new binary frame");
                 }
@@ -324,7 +372,7 @@ public final class WebSocketConnection {
                     return data;
                 }
                 message = new ByteArrayOutputStream();
-            } else if (opcode != 0 || message == null) {
+            } else if (opcode != OPCODE_CONTINUATION || message == null) {
                 throw new IOException("Expected binary/continuation frame");
             }
             message.write(data);

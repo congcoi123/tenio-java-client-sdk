@@ -28,7 +28,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.io.UnsupportedEncodingException;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -37,6 +36,9 @@ import java.nio.charset.StandardCharsets;
  * Bounded synchronous HTTP helper; call off the render/UI thread. HTTPS uses platform validation.
  */
 public final class HttpClient {
+
+    private static final int RESPONSE_BUFFER_BYTES = 4096;
+
 
     private HttpClient() {
     }
@@ -83,11 +85,11 @@ public final class HttpClient {
                 }
             }
             int status = c.getResponseCode();
-            InputStream in = status >= 400 ? c.getErrorStream() : c.getInputStream();
+            InputStream in = status >= HttpURLConnection.HTTP_BAD_REQUEST ? c.getErrorStream() : c.getInputStream();
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
             if (in != null) {
                 try {
-                    byte[] block = new byte[4096];
+                    byte[] block = new byte[RESPONSE_BUFFER_BYTES];
                     int n;
                     while ((n = in.read(block)) != -1) {
                         if (n > maximumBytes - bytes.size()) {

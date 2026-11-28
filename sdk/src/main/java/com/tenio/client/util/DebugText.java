@@ -36,6 +36,11 @@ import java.util.Locale;
  */
 public final class DebugText {
 
+    private static final int MAXIMUM_OUTPUT_CHARACTERS = 4096;
+    private static final int MAXIMUM_NESTING_DEPTH = 8;
+    private static final int MAXIMUM_STRING_CHARACTERS = 1024;
+
+
     private DebugText() {
     }
 
@@ -50,11 +55,11 @@ public final class DebugText {
     public static String format(Object data) {
         StringBuilder out = new StringBuilder();
         write(data, out, 0);
-        return out.length() > 4096 ? out.substring(0, 4096) + "..." : out.toString();
+        return out.length() > MAXIMUM_OUTPUT_CHARACTERS ? out.substring(0, MAXIMUM_OUTPUT_CHARACTERS) + "..." : out.toString();
     }
 
     private static void write(Object value, StringBuilder out, int depth) {
-        if (out.length() > 4096 || depth > 8) {
+        if (out.length() > MAXIMUM_OUTPUT_CHARACTERS || depth > MAXIMUM_NESTING_DEPTH) {
             out.append("...");
             return;
         }
@@ -66,7 +71,7 @@ public final class DebugText {
             out.append('{');
             boolean first = true;
             for (String key : map.getKeys()) {
-                if (out.length() > 4096) {
+                if (out.length() > MAXIMUM_OUTPUT_CHARACTERS) {
                     break;
                 }
                 if (!first) {
@@ -89,7 +94,7 @@ public final class DebugText {
         } else if (value instanceof DataArray) {
             out.append('[');
             for (Object item : (DataArray) value) {
-                if (out.length() > 4096) {
+                if (out.length() > MAXIMUM_OUTPUT_CHARACTERS) {
                     break;
                 }
                 write(item, out, depth + 1);
@@ -103,7 +108,7 @@ public final class DebugText {
                     .append(']');
         } else if (value instanceof String) {
             String text = (String) value;
-            out.append(text.substring(0, Math.min(text.length(), 1024))
+            out.append(text.substring(0, Math.min(text.length(), MAXIMUM_STRING_CHARACTERS))
                             .replace("\r", "\\r")
                             .replace("\n", "\\n"));
         } else {

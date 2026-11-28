@@ -25,6 +25,7 @@ THE SOFTWARE.
 package com.tenio.client.codec;
 
 import com.tenio.client.Message;
+import com.tenio.client.internal.ProtocolConstants;
 
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
@@ -37,6 +38,15 @@ import java.io.InputStream;
  * with thread-safe transforms.
  */
 public final class PacketCodec {
+
+    private static final int ENCRYPTED_FLAG = 0x10;
+    private static final int COMPRESSED_FLAG = 0x20;
+    private static final int EXTENDED_LENGTH_FLAG = 0x40;
+    private static final int LENGTH_PREFIX_FLAG = 0x80;
+    private static final int LENGTH_FLAGS = LENGTH_PREFIX_FLAG | EXTENDED_LENGTH_FLAG;
+    private static final int RESERVED_FLAGS = 0x0c;
+    private static final int WIRE_FORMAT_MASK = 0x03;
+
 
     private final int maximum;
     private final PayloadTransform compressor, encryptor;
@@ -64,7 +74,7 @@ public final class PacketCodec {
             PayloadTransform compressor,
             PayloadTransform encryptor,
             int compressionThreshold) {
-        if (maximum < 3 || maximum > 16 * 1024 * 1024 || compressionThreshold < 0) {
+        if (maximum < ProtocolConstants.MIN_PAYLOAD_BYTES || maximum > ProtocolConstants.MAX_PAYLOAD_BYTES || compressionThreshold < 0) {
             throw new IllegalArgumentException("Packet limits");
         }
         this.maximum = maximum;
@@ -101,24 +111,24 @@ public final class PacketCodec {
         if (encryptor != null) {
             data = encryptor.encode(data, maximum);
             check(data);
-            flags |= 16;
+            flags |= ENCRYPTED_FLAG;
         }
         if (compressor != null && compressionThreshold > 0 && data.length >= compressionThreshold) {
             data = compressor.encode(data, maximum);
             check(data);
-            flags |= 32;
+            flags |= COMPRESSED_FLAG;
         }
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         DataOutputStream out = new DataOutputStream(bytes);
         if (stream) {
-            flags |= 128;
-            if (data.length > 65535) {
-                flags |= 64;
+            flags |= LENGTH_PREFIX_FLAG;
+            if (data.length > ProtocolConstants.UNSIGNED_SHORT_MAX) {
+                flags |= EXTENDED_LENGTH_FLAG;
             }
         }
         out.writeByte(flags);
         if (stream) {
-            if ((flags & 64) != 0) {
+            if ((flags & EXTENDED_LENGTH_FLAG) != 0) {
                 out.writeInt(data.length);
             } else {
                 out.writeShort(data.length);
@@ -142,9 +152,9 @@ public final class PacketCodec {
         if (header < 0) {
             return null;
         }
-        CodecSupport.require((header & 128) != 0, "TCP packet requires a length prefix");
+        CodecSupport.require((header & LENGTH_PREFIX_FLAG) != 0, "TCP packet requires a length prefix");
         validateHeader(header);
-        int size = (header & 64) != 0 ? in.readInt() : in.readUnsignedShort();
+        int size = (header & EXTENDED_LENGTH_FLAG) != 0 ? in.readInt() : in.readUnsignedShort();
         CodecSupport.require(size > 0 && size <= maximum, "Invalid frame length");
         byte[] data = new byte[size];
         in.readFully(data);
@@ -161,31 +171,32 @@ public final class PacketCodec {
      * @throws IOException if encoding, protocol validation, size bounds or network I/O fails
      */
     public Message decodeDatagram(byte[] bytes, int length) throws IOException {
-        CodecSupport.require(bytes != null && length > 1 && length <= bytes.length && length - 1 <= maximum, "Invalid datagram length");
-        int header = bytes[0] & 255;
-        CodecSupport.require((header & 192) == 0, "Datagram must not be length-prefixed");
-        byte[] data = new byte[length - 1];
-        System.arraycopy(bytes, 1, data, 0, data.length);
+        CodecSupport.require(bytes != null && length > ProtocolConstants.PACKET_HEADER_BYTES && length <= bytes.length
+                && length - ProtocolConstants.PACKET_HEADER_BYTES <= maximum, "Invalid datagram length");
+        int header = bytes[0] & ProtocolConstants.UNSIGNED_BYTE_MASK;
+        CodecSupport.require((header & LENGTH_FLAGS) == 0, "Datagram must not be length-prefixed");
+        byte[] data = new byte[length - ProtocolConstants.PACKET_HEADER_BYTES];
+        System.arraycopy(bytes, ProtocolConstants.PACKET_HEADER_BYTES, data, 0, data.length);
         return decode(header, data);
     }
 
     private void validateHeader(int header) throws IOException {
-        CodecSupport.require((header & 12) == 0 && (header & 3) <= 1, "Unsupported header bits");
+        CodecSupport.require((header & RESERVED_FLAGS) == 0 && (header & WIRE_FORMAT_MASK) <= WireFormat.MESSAGE_PACK.getValue(), "Unsupported header bits");
     }
 
     private Message decode(int header, byte[] data) throws IOException {
         validateHeader(header);
-        if ((header & 32) != 0) {
+        if ((header & COMPRESSED_FLAG) != 0) {
             CodecSupport.require(compressor != null, "Server compression requires a matching compressor");
             data = compressor.decode(data, maximum);
             check(data);
         }
-        if ((header & 16) != 0) {
+        if ((header & ENCRYPTED_FLAG) != 0) {
             CodecSupport.require(encryptor != null, "Server encryption requires a matching encryptor");
             data = encryptor.decode(data, maximum);
             check(data);
         }
-        return new Message(codec(WireFormat.getByValue(header & 3)).decode(data), WireFormat.getByValue(header & 3));
+        return new Message(codec(WireFormat.getByValue(header & WIRE_FORMAT_MASK)).decode(data), WireFormat.getByValue(header & WIRE_FORMAT_MASK));
     }
 
     private void check(byte[] bytes) throws IOException {

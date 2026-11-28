@@ -125,6 +125,8 @@ public final class MsgPackUtility {
 
 class MsgPackConverter {
 
+    private static final int VALUES_PER_MAP_ENTRY = 2;
+
     private static final int MAX_INPUT_BYTES = 16 * 1024 * 1024;
     private static final int MAX_COLLECTION_SIZE = 1_000_000;
     private static final int MAX_NESTING_DEPTH = 64;
@@ -207,8 +209,8 @@ class MsgPackConverter {
             case MAP: {
                 int size = input.unpackMapHeader();
                 checkCollectionSize(size);
-                checkPayloadSize((long) size * 2, inputBytes - input.getTotalReadBytes());
-                Value[] values = new Value[size * 2];
+                checkPayloadSize((long) size * VALUES_PER_MAP_ENTRY, inputBytes - input.getTotalReadBytes());
+                Value[] values = new Value[size * VALUES_PER_MAP_ENTRY];
                 for (int i = 0; i < values.length; i++) {
                     values[i] = unpackBoundedValue(input, depth + 1, inputBytes);
                 }

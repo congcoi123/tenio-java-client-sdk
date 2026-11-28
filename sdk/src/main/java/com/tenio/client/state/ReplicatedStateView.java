@@ -31,8 +31,11 @@ import com.tenio.client.data.DataMap;
  */
 public final class ReplicatedStateView {
 
+    private static final long NO_REVISION = -1L;
+
+
     private DataMap values = new DataMap();
-    private long revision = -1;
+    private long revision = NO_REVISION;
     private boolean needsSnapshot = true;
 
     /**

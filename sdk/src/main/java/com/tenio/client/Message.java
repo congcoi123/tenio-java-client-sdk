@@ -32,56 +32,57 @@ import com.tenio.client.data.DataMap;
  * data.
  */
 public final class Message {
-  private final Object data;
-  private final WireFormat format;
 
-  /**
-   * Wraps an application payload and its selected serialization format without copying it.
-   *
-   * @param data SDK map/array or a ported Common container matching the wire format
-   * @param format wire serialization format used for this message
-   */
-  public Message(Object data, WireFormat format) {
-    if (data == null || format == null) {
-      throw new IllegalArgumentException("Message fields");
+    private final Object data;
+    private final WireFormat format;
+
+    /**
+     * Wraps an application payload and its selected serialization format without copying it.
+     *
+     * @param data   SDK map/array or a ported Common container matching the wire format
+     * @param format wire serialization format used for this message
+     */
+    public Message(Object data, WireFormat format) {
+        if (data == null || format == null) {
+            throw new IllegalArgumentException("Message fields");
+        }
+        this.data = data;
+        this.format = format;
     }
-    this.data = data;
-    this.format = format;
-  }
 
-  /**
-   * Returns the application root collection; treat received values as read-only.
-   *
-   * @return the application root collection; treat received values as read-only
-   */
-  public Object getData() {
-    return data;
-  }
+    /**
+     * Returns the application root collection; treat received values as read-only.
+     *
+     * @return the application root collection; treat received values as read-only
+     */
+    public Object getData() {
+        return data;
+    }
 
-  /**
-   * Returns the root DataMap; a non-map root causes ClassCastException.
-   *
-   * @return the root DataMap; a non-map root causes ClassCastException
-   */
-  public DataMap getMap() {
-    return (DataMap) data;
-  }
+    /**
+     * Returns the root DataMap; a non-map root causes ClassCastException.
+     *
+     * @return the root DataMap; a non-map root causes ClassCastException
+     */
+    public DataMap getMap() {
+        return (DataMap) data;
+    }
 
-  /**
-   * Returns the payload serialization format.
-   *
-   * @return the payload serialization format
-   */
-  public WireFormat getWireFormat() {
-    return format;
-  }
+    /**
+     * Returns the payload serialization format.
+     *
+     * @return the payload serialization format
+     */
+    public WireFormat getWireFormat() {
+        return format;
+    }
 
-  /**
-   * Returns a summary that does not expose credentials or payload values.
-   *
-   * @return a summary that does not expose credentials or payload values
-   */
-  public String toString() {
-    return "Message[format=" + format + "]";
-  }
+    /**
+     * Returns a summary that does not expose credentials or payload values.
+     *
+     * @return a summary that does not expose credentials or payload values
+     */
+    public String toString() {
+        return "Message[format=" + format + "]";
+    }
 }

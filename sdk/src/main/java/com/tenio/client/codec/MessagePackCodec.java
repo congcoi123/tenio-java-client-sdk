@@ -26,6 +26,7 @@ package com.tenio.client.codec;
 
 import com.tenio.client.data.msgpack.MsgPackUtility;
 import com.tenio.client.data.msgpack.element.MsgPackMap;
+
 import java.io.IOException;
 import java.util.IdentityHashMap;
 
@@ -35,56 +36,55 @@ import java.util.IdentityHashMap;
  * @since 1.0.0
  */
 public final class MessagePackCodec implements MessageCodec {
-  private final int limit;
 
-  /**
-   * Creates a codec with a configured payload bound.
-   *
-   * @param maximumBytes maximum encoded or decoded payload bytes
-   */
-  public MessagePackCodec(int maximumBytes) {
-    if (maximumBytes < 3) {
-      throw new IllegalArgumentException("maximumBytes");
-    }
-    limit = maximumBytes;
-  }
+    private final int limit;
 
-  /**
-   * Encodes an SDK container or a ported Common container using Common's serializer.
-   *
-   * @param data application payload
-   * @return encoded payload bytes
-   * @throws IOException if conversion, serialization or bounds validation fails
-   */
-  @Override
-  public byte[] encode(Object data) throws IOException {
-    try {
-      Object converted =
-          CommonDataAdapter.toMessagePack(data, 0, new IdentityHashMap<Object, Boolean>());
-      CodecSupport.require(converted instanceof MsgPackMap, "Expected MessagePack map");
-      byte[] bytes = MsgPackUtility.serialize((MsgPackMap) converted, limit);
-      CodecSupport.require(bytes.length <= limit, "Payload limit exceeded");
-      return bytes;
-    } catch (RuntimeException failure) {
-      throw new IOException("Invalid MessagePack payload", failure);
+    /**
+     * Creates a codec with a configured payload bound.
+     *
+     * @param maximumBytes maximum encoded or decoded payload bytes
+     */
+    public MessagePackCodec(int maximumBytes) {
+        if (maximumBytes < 3) {
+            throw new IllegalArgumentException("maximumBytes");
+        }
+        limit = maximumBytes;
     }
-  }
 
-  /**
-   * Decodes through Common and adapts the result to the SDK's existing container API.
-   *
-   * @param bytes complete encoded payload
-   * @return SDK map or array containing decoded values
-   * @throws IOException if decoding or bounds validation fails
-   */
-  @Override
-  public Object decode(byte[] bytes) throws IOException {
-    CodecSupport.require(
-        bytes != null && bytes.length > 0 && bytes.length <= limit, "Invalid payload length");
-    try {
-      return CommonDataAdapter.fromMessagePack(MsgPackUtility.deserialize(bytes));
-    } catch (RuntimeException failure) {
-      throw new IOException("Invalid MessagePack payload", failure);
+    /**
+     * Encodes an SDK container or a ported Common container using Common's serializer.
+     *
+     * @param data application payload
+     * @return encoded payload bytes
+     * @throws IOException if conversion, serialization or bounds validation fails
+     */
+    @Override
+    public byte[] encode(Object data) throws IOException {
+        try {
+            Object converted = CommonDataAdapter.toMessagePack(data, 0, new IdentityHashMap<Object, Boolean>());
+            CodecSupport.require(converted instanceof MsgPackMap, "Expected MessagePack map");
+            byte[] bytes = MsgPackUtility.serialize((MsgPackMap) converted, limit);
+            CodecSupport.require(bytes.length <= limit, "Payload limit exceeded");
+            return bytes;
+        } catch (RuntimeException failure) {
+            throw new IOException("Invalid MessagePack payload", failure);
+        }
     }
-  }
+
+    /**
+     * Decodes through Common and adapts the result to the SDK's existing container API.
+     *
+     * @param bytes complete encoded payload
+     * @return SDK map or array containing decoded values
+     * @throws IOException if decoding or bounds validation fails
+     */
+    @Override
+    public Object decode(byte[] bytes) throws IOException {
+        CodecSupport.require(bytes != null && bytes.length > 0 && bytes.length <= limit, "Invalid payload length");
+        try {
+            return CommonDataAdapter.fromMessagePack(MsgPackUtility.deserialize(bytes));
+        } catch (RuntimeException failure) {
+            throw new IOException("Invalid MessagePack payload", failure);
+        }
+    }
 }

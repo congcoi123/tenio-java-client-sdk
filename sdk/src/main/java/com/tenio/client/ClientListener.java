@@ -24,14 +24,16 @@ THE SOFTWARE.
 
 package com.tenio.client;
 
-/** Manually registered callback. Runs only on the thread calling pollEvents(). */
+/**
+ * Manually registered callback. Runs only on the thread calling pollEvents().
+ */
 public interface ClientListener {
-  /**
-   * Handles an explicitly registered event on the caller of pollEvents. Keep callbacks short;
-   * marshal or pump them on the framework thread that owns application state.
-   *
-   * @param event event being dispatched; the payload is application-owned and should be treated as
-   *     read-only
-   */
-  void onEvent(ClientEvent event);
+    /**
+     * Handles an explicitly registered event on the caller of pollEvents. Keep callbacks short;
+     * marshal or pump them on the framework thread that owns application state.
+     *
+     * @param event event being dispatched; the payload is application-owned and should be treated as
+     *              read-only
+     */
+    void onEvent(ClientEvent event);
 }

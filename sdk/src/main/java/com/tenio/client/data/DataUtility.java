@@ -32,55 +32,57 @@ import com.tenio.client.data.zero.implement.ZeroArrayImpl;
 import com.tenio.client.data.zero.implement.ZeroMapImpl;
 import com.tenio.client.data.zero.utility.ZeroUtility;
 
-/** This class provides all necessary methods to work with the data elements. */
+/**
+ * This class provides all necessary methods to work with the data elements.
+ */
 public final class DataUtility {
 
-  private DataUtility() {
-    throw new UnsupportedOperationException("This class does not support creating a new instance");
-  }
-
-  /**
-   * Creates a new instance of {@link ZeroArray} class.
-   *
-   * @return new instance of zero array
-   */
-  public static ZeroArray newZeroArray() {
-    return new ZeroArrayImpl();
-  }
-
-  /**
-   * Creates a new instance of {@link ZeroMap} class.
-   *
-   * @return new instance of zero map
-   */
-  public static ZeroMap newZeroMap() {
-    return new ZeroMapImpl();
-  }
-
-  /**
-   * Creates a new instance of {@link MsgPackMap} class.
-   *
-   * @return new instance of msgpck map
-   */
-  public static MsgPackMap newMsgMap() {
-    return MsgPackMap.newInstance();
-  }
-
-  /**
-   * Deserializes a stream of bytes to a zero collection.
-   *
-   * @param type the serialization tool is using which is declared by {@link DataType}
-   * @param binaries the stream of bytes
-   * @return a new collection instance
-   */
-  public static DataCollection binariesToCollection(DataType type, byte[] binaries) {
-    switch (type) {
-      case ZERO:
-        return ZeroUtility.binariesToCollection(binaries);
-      case MSG_PACK:
-        return MsgPackUtility.deserialize(binaries);
-      default:
-        throw new IllegalArgumentException("Unsupported data type");
+    private DataUtility() {
+        throw new UnsupportedOperationException("This class does not support creating a new instance");
     }
-  }
+
+    /**
+     * Creates a new instance of {@link ZeroArray} class.
+     *
+     * @return new instance of zero array
+     */
+    public static ZeroArray newZeroArray() {
+        return new ZeroArrayImpl();
+    }
+
+    /**
+     * Creates a new instance of {@link ZeroMap} class.
+     *
+     * @return new instance of zero map
+     */
+    public static ZeroMap newZeroMap() {
+        return new ZeroMapImpl();
+    }
+
+    /**
+     * Creates a new instance of {@link MsgPackMap} class.
+     *
+     * @return new instance of msgpck map
+     */
+    public static MsgPackMap newMsgMap() {
+        return MsgPackMap.newInstance();
+    }
+
+    /**
+     * Deserializes a stream of bytes to a zero collection.
+     *
+     * @param type     the serialization tool is using which is declared by {@link DataType}
+     * @param binaries the stream of bytes
+     * @return a new collection instance
+     */
+    public static DataCollection binariesToCollection(DataType type, byte[] binaries) {
+        switch (type) {
+            case ZERO:
+                return ZeroUtility.binariesToCollection(binaries);
+            case MSG_PACK:
+                return MsgPackUtility.deserialize(binaries);
+            default:
+                throw new IllegalArgumentException("Unsupported data type");
+        }
+    }
 }

@@ -30,61 +30,67 @@ import java.util.zip.Deflater;
 import java.util.zip.DeflaterOutputStream;
 import java.util.zip.Inflater;
 
-/** Explicit zlib compression; enable only with a matching server compressor. */
+/**
+ * Explicit zlib compression; enable only with a matching server compressor.
+ */
 public final class ZlibCompression implements PayloadTransform {
-  /** Creates an empty stateless bounded zlib transform. */
-  public ZlibCompression() {}
 
-  /**
-   * Compresses with a fresh zlib deflater and bounds its output. No shared mutable compressor state
-   * is used.
-   *
-   * @param source input bytes or source values; must not be null
-   * @param maximumBytes maximum accepted output/payload size in bytes
-   * @return a zlib-wrapped compressed byte array
-   * @throws IOException if encoding, protocol validation, size bounds or network I/O fails
-   */
-  public byte[] encode(byte[] source, int maximumBytes) throws IOException {
-    CodecSupport.Output bytes = new CodecSupport.Output(maximumBytes);
-    Deflater deflater = new Deflater();
-    try {
-      DeflaterOutputStream out = new DeflaterOutputStream(bytes, deflater);
-      out.write(source);
-      out.finish();
-      return bytes.bytes.toByteArray();
-    } finally {
-      deflater.end();
+    /**
+     * Creates an empty stateless bounded zlib transform.
+     */
+    public ZlibCompression() {
     }
-  }
 
-  /**
-   * Inflates a complete zlib stream with a strict expansion limit. Truncation, dictionaries and
-   * trailing compressed bytes are rejected.
-   *
-   * @param source input bytes or source values; must not be null
-   * @param maximumBytes maximum accepted output/payload size in bytes
-   * @return fully inflated bytes within the output bound
-   * @throws IOException if encoding, protocol validation, size bounds or network I/O fails
-   */
-  public byte[] decode(byte[] source, int maximumBytes) throws IOException {
-    Inflater inflater = new Inflater();
-    CodecSupport.Output out = new CodecSupport.Output(maximumBytes);
-    try {
-      inflater.setInput(source);
-      byte[] block = new byte[4096];
-      while (!inflater.finished()) {
-        int n = inflater.inflate(block);
-        if (n == 0) {
-          throw new IOException("Truncated or unsupported zlib stream");
+    /**
+     * Compresses with a fresh zlib deflater and bounds its output. No shared mutable compressor state
+     * is used.
+     *
+     * @param source       input bytes or source values; must not be null
+     * @param maximumBytes maximum accepted output/payload size in bytes
+     * @return a zlib-wrapped compressed byte array
+     * @throws IOException if encoding, protocol validation, size bounds or network I/O fails
+     */
+    public byte[] encode(byte[] source, int maximumBytes) throws IOException {
+        CodecSupport.Output bytes = new CodecSupport.Output(maximumBytes);
+        Deflater deflater = new Deflater();
+        try {
+            DeflaterOutputStream out = new DeflaterOutputStream(bytes, deflater);
+            out.write(source);
+            out.finish();
+            return bytes.bytes.toByteArray();
+        } finally {
+            deflater.end();
         }
-        out.write(block, 0, n);
-      }
-      CodecSupport.require(inflater.getRemaining() == 0, "Trailing compressed data");
-      return out.bytes.toByteArray();
-    } catch (DataFormatException e) {
-      throw new IOException("Invalid zlib stream", e);
-    } finally {
-      inflater.end();
     }
-  }
+
+    /**
+     * Inflates a complete zlib stream with a strict expansion limit. Truncation, dictionaries and
+     * trailing compressed bytes are rejected.
+     *
+     * @param source       input bytes or source values; must not be null
+     * @param maximumBytes maximum accepted output/payload size in bytes
+     * @return fully inflated bytes within the output bound
+     * @throws IOException if encoding, protocol validation, size bounds or network I/O fails
+     */
+    public byte[] decode(byte[] source, int maximumBytes) throws IOException {
+        Inflater inflater = new Inflater();
+        CodecSupport.Output out = new CodecSupport.Output(maximumBytes);
+        try {
+            inflater.setInput(source);
+            byte[] block = new byte[4096];
+            while (!inflater.finished()) {
+                int n = inflater.inflate(block);
+                if (n == 0) {
+                    throw new IOException("Truncated or unsupported zlib stream");
+                }
+                out.write(block, 0, n);
+            }
+            CodecSupport.require(inflater.getRemaining() == 0, "Trailing compressed data");
+            return out.bytes.toByteArray();
+        } catch (DataFormatException e) {
+            throw new IOException("Invalid zlib stream", e);
+        } finally {
+            inflater.end();
+        }
+    }
 }

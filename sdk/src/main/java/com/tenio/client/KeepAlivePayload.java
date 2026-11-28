@@ -31,11 +31,11 @@ package com.tenio.client;
  * chosen here.
  */
 public interface KeepAlivePayload {
-  /**
-   * Creates the next application-owned heartbeat on its scheduler thread. The factory must be fast,
-   * thread-safe and cooperative with cancellation.
-   *
-   * @return a fresh payload, or null to skip this attempt
-   */
-  Object create();
+    /**
+     * Creates the next application-owned heartbeat on its scheduler thread. The factory must be fast,
+     * thread-safe and cooperative with cancellation.
+     *
+     * @return a fresh payload, or null to skip this attempt
+     */
+    Object create();
 }

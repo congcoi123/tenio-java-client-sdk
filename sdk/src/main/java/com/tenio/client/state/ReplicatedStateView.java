@@ -26,111 +26,124 @@ package com.tenio.client.state;
 
 import com.tenio.client.data.DataMap;
 
-/** Client-side scalar mirror. Authentication and visibility are always enforced by the server. */
+/**
+ * Client-side scalar mirror. Authentication and visibility are always enforced by the server.
+ */
 public final class ReplicatedStateView {
-  /** Creates an empty state mirror requiring an initial snapshot. */
-  public ReplicatedStateView() {}
 
-  /** Outcome of applying a revisioned client-state delta. */
-  public enum Result {
-    /** The delta was committed at the next revision. */
-    APPLIED,
-    /** An already applied or older delta was ignored. */
-    IGNORED,
-    /** A revision gap or reset requires a complete snapshot. */
-    SNAPSHOT_REQUIRED
-  }
+    private DataMap values = new DataMap();
+    private long revision = -1;
+    private boolean needsSnapshot = true;
 
-  private DataMap values = new DataMap();
-  private long revision = -1;
-  private boolean needsSnapshot = true;
-
-  /**
-   * Atomically replaces the scalar mirror and revision and clears the resynchronization flag.
-   * Supplied maps are copied before storage.
-   *
-   * @param revision non-negative revision represented by the complete snapshot
-   * @param snapshot complete scalar state snapshot, copied before storage
-   */
-  public synchronized void applySnapshot(long revision, DataMap snapshot) {
-    if (revision < 0) {
-      throw new IllegalArgumentException("revision");
+    /**
+     * Creates an empty state mirror requiring an initial snapshot.
+     */
+    public ReplicatedStateView() {
     }
-    values = copy(snapshot);
-    this.revision = revision;
-    needsSnapshot = false;
-  }
 
-  /**
-   * Atomically applies only the next consecutive revision. Duplicate/older deltas are ignored; a
-   * gap or reset requires a new snapshot and leaves existing values unchanged. This client mirror
-   * does not authorize writes.
-   *
-   * @param nextRevision revision of the delta; must immediately follow the current revision
-   * @param changed scalar field updates to apply atomically
-   * @param removed names of fields removed by this delta
-   * @param reset whether the server requires a fresh snapshot instead of applying this delta
-   * @return the application or resynchronization outcome
-   */
-  public synchronized Result applyDelta(
-      long nextRevision, DataMap changed, String[] removed, boolean reset) {
-    if (reset || needsSnapshot || nextRevision != revision + 1) {
-      if (!reset && !needsSnapshot && nextRevision <= revision) {
-        return Result.IGNORED;
-      }
-      needsSnapshot = true;
-      return Result.SNAPSHOT_REQUIRED;
+    private static DataMap copy(DataMap source) {
+        DataMap copy = new DataMap();
+        for (String key : source.getKeys()) {
+            Object v = source.get(key);
+            if (v != null && !(v instanceof String || v instanceof Number || v instanceof Boolean)) {
+                throw new IllegalArgumentException("Replicated fields must be scalar");
+            }
+            copy.put(key, v);
+        }
+        return copy;
     }
-    DataMap next = copy(values);
-    DataMap updates = copy(changed);
-    for (String key : updates.getKeys()) {
-      next.put(key, updates.get(key));
+
+    /**
+     * Atomically replaces the scalar mirror and revision and clears the resynchronization flag.
+     * Supplied maps are copied before storage.
+     *
+     * @param revision non-negative revision represented by the complete snapshot
+     * @param snapshot complete scalar state snapshot, copied before storage
+     */
+    public synchronized void applySnapshot(long revision, DataMap snapshot) {
+        if (revision < 0) {
+            throw new IllegalArgumentException("revision");
+        }
+        values = copy(snapshot);
+        this.revision = revision;
+        needsSnapshot = false;
     }
-    for (String key : removed) {
-      next.remove(key);
+
+    /**
+     * Atomically applies only the next consecutive revision. Duplicate/older deltas are ignored; a
+     * gap or reset requires a new snapshot and leaves existing values unchanged. This client mirror
+     * does not authorize writes.
+     *
+     * @param nextRevision revision of the delta; must immediately follow the current revision
+     * @param changed      scalar field updates to apply atomically
+     * @param removed      names of fields removed by this delta
+     * @param reset        whether the server requires a fresh snapshot instead of applying this delta
+     * @return the application or resynchronization outcome
+     */
+    public synchronized Result applyDelta(long nextRevision, DataMap changed, String[] removed, boolean reset) {
+        if (reset || needsSnapshot || nextRevision != revision + 1) {
+            if (!reset && !needsSnapshot && nextRevision <= revision) {
+                return Result.IGNORED;
+            }
+            needsSnapshot = true;
+            return Result.SNAPSHOT_REQUIRED;
+        }
+        DataMap next = copy(values);
+        DataMap updates = copy(changed);
+        for (String key : updates.getKeys()) {
+            next.put(key, updates.get(key));
+        }
+        for (String key : removed) {
+            next.remove(key);
+        }
+        values = next;
+        revision = nextRevision;
+        return Result.APPLIED;
     }
-    values = next;
-    revision = nextRevision;
-    return Result.APPLIED;
-  }
 
-  /**
-   * Returns the latest applied state revision.
-   *
-   * @return the applied revision, or minus one before a snapshot
-   */
-  public synchronized long getRevision() {
-    return revision;
-  }
-
-  /**
-   * Tests whether an initial snapshot, missing revision or explicit reset requires
-   * resynchronization.
-   *
-   * @return true if a new snapshot must be obtained before applying deltas
-   */
-  public synchronized boolean isSnapshotRequired() {
-    return needsSnapshot;
-  }
-
-  /**
-   * Copies the current scalar mirror so callers cannot mutate internal state.
-   *
-   * @return a detached scalar map
-   */
-  public synchronized DataMap getValues() {
-    return copy(values);
-  }
-
-  private static DataMap copy(DataMap source) {
-    DataMap copy = new DataMap();
-    for (String key : source.getKeys()) {
-      Object v = source.get(key);
-      if (v != null && !(v instanceof String || v instanceof Number || v instanceof Boolean)) {
-        throw new IllegalArgumentException("Replicated fields must be scalar");
-      }
-      copy.put(key, v);
+    /**
+     * Returns the latest applied state revision.
+     *
+     * @return the applied revision, or minus one before a snapshot
+     */
+    public synchronized long getRevision() {
+        return revision;
     }
-    return copy;
-  }
+
+    /**
+     * Tests whether an initial snapshot, missing revision or explicit reset requires
+     * resynchronization.
+     *
+     * @return true if a new snapshot must be obtained before applying deltas
+     */
+    public synchronized boolean isSnapshotRequired() {
+        return needsSnapshot;
+    }
+
+    /**
+     * Copies the current scalar mirror so callers cannot mutate internal state.
+     *
+     * @return a detached scalar map
+     */
+    public synchronized DataMap getValues() {
+        return copy(values);
+    }
+
+    /**
+     * Outcome of applying a revisioned client-state delta.
+     */
+    public enum Result {
+        /**
+         * The delta was committed at the next revision.
+         */
+        APPLIED,
+        /**
+         * An already applied or older delta was ignored.
+         */
+        IGNORED,
+        /**
+         * A revision gap or reset requires a complete snapshot.
+         */
+        SNAPSHOT_REQUIRED
+    }
 }

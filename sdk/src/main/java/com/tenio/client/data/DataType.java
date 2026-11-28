@@ -27,50 +27,56 @@ package com.tenio.client.data;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Self-definition data types. */
+/**
+ * Self-definition data types.
+ */
 public enum DataType {
 
-  /** Uses the internal Zero serialization mechanism. */
-  ZERO((byte) 0),
-  /** Uses the MsgPack tool. */
-  MSG_PACK((byte) 1);
+    /**
+     * Uses the internal Zero serialization mechanism.
+     */
+    ZERO((byte) 0),
+    /**
+     * Uses the MsgPack tool.
+     */
+    MSG_PACK((byte) 1);
 
-  // Reverse-lookup map for getting a type from a value
-  private static final Map<Byte, DataType> lookup = new HashMap<>();
+    // Reverse-lookup map for getting a type from a value
+    private static final Map<Byte, DataType> lookup = new HashMap<>();
 
-  static {
-    for (com.tenio.client.data.DataType type : DataType.values()) {
-      lookup.put(type.getValue(), type);
+    static {
+        for (DataType type : DataType.values()) {
+            lookup.put(type.getValue(), type);
+        }
     }
-  }
 
-  private final byte value;
+    private final byte value;
 
-  DataType(byte value) {
-    this.value = value;
-  }
+    DataType(byte value) {
+        this.value = value;
+    }
 
-  /**
-   * Retrieves a type by using its value.
-   *
-   * @param value the value in <code>byte</code>
-   * @return the corresponding {@link DataType} if available, otherwise <code>null</code>
-   */
-  public static DataType getByValue(byte value) {
-    return lookup.get(value);
-  }
+    /**
+     * Retrieves a type by using its value.
+     *
+     * @param value the value in <code>byte</code>
+     * @return the corresponding {@link DataType} if available, otherwise <code>null</code>
+     */
+    public static DataType getByValue(byte value) {
+        return lookup.get(value);
+    }
 
-  /**
-   * Fetches the type's value.
-   *
-   * @return the type's value in <code>byte</code> type
-   */
-  public final byte getValue() {
-    return this.value;
-  }
+    /**
+     * Fetches the type's value.
+     *
+     * @return the type's value in <code>byte</code> type
+     */
+    public final byte getValue() {
+        return this.value;
+    }
 
-  @Override
-  public final String toString() {
-    return name();
-  }
+    @Override
+    public final String toString() {
+        return name();
+    }
 }

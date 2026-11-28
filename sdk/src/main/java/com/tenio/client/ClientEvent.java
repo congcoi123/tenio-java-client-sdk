@@ -24,131 +24,157 @@ THE SOFTWARE.
 
 package com.tenio.client;
 
-/** Immutable event envelope. No credentials or payload values appear in toString(). */
+/**
+ * Immutable event envelope. No credentials or payload values appear in toString().
+ */
 public final class ClientEvent {
-  /** Lifecycle, payload and diagnostic event categories. */
-  public enum Type {
-    /** The stream handshake completed; application login has not run automatically. */
-    CONNECTED,
-    /** Connection establishment or its TLS/WebSocket handshake failed. */
-    CONNECT_FAILED,
-    /** The stream context closed; queued terminal diagnostics may still be pumped. */
-    DISCONNECTED,
-    /** A complete application message was decoded. */
-    MESSAGE,
-    /** A UDP socket opened; application registration may still be pending. */
-    UDP_OPENED,
-    /** The UDP socket closed independently or with its stream. */
-    UDP_CLOSED,
-    /** A transport, listener, codec or keepalive failure was recorded. */
-    ERROR
-  }
 
-  /** Transport associated with a decoded event. */
-  public enum Transport {
-    /** A TCP or TLS stream. */
-    TCP,
-    /** A WS or WSS binary-message stream. */
-    WEB_SOCKET,
-    /** A peer-filtered datagram socket. */
-    UDP
-  }
+    private final Type type;
+    private final Transport transport;
+    private final long connectionId;
+    private final Message message;
+    private final Throwable error;
+    private final String reason;
 
-  private final Type type;
-  private final Transport transport;
-  private final long connectionId;
-  private final Message message;
-  private final Throwable error;
-  private final String reason;
+    /**
+     * Creates an immutable event envelope; payload content remains application-owned.
+     *
+     * @param type      event category to register or remove
+     * @param transport transport carrying this event
+     * @param id        numeric wire identifier or connection generation
+     * @param message   decoded message or application message to encode
+     * @param error     failure associated with the event, or null for a successful event
+     * @param reason    stable diagnostic reason, or null for a message event
+     */
+    public ClientEvent(Type type, Transport transport, long id, Message message, Throwable error, String reason) {
+        this.type = type;
+        this.transport = transport;
+        connectionId = id;
+        this.message = message;
+        this.error = error;
+        this.reason = reason;
+    }
 
-  /**
-   * Creates an immutable event envelope; payload content remains application-owned.
-   *
-   * @param type event category to register or remove
-   * @param transport transport carrying this event
-   * @param id numeric wire identifier or connection generation
-   * @param message decoded message or application message to encode
-   * @param error failure associated with the event, or null for a successful event
-   * @param reason stable diagnostic reason, or null for a message event
-   */
-  public ClientEvent(
-      Type type, Transport transport, long id, Message message, Throwable error, String reason) {
-    this.type = type;
-    this.transport = transport;
-    connectionId = id;
-    this.message = message;
-    this.error = error;
-    this.reason = reason;
-  }
+    /**
+     * Returns the event category.
+     *
+     * @return the event category
+     */
+    public Type getType() {
+        return type;
+    }
 
-  /**
-   * Returns the event category.
-   *
-   * @return the event category
-   */
-  public Type getType() {
-    return type;
-  }
+    /**
+     * Returns the transport associated with the event.
+     *
+     * @return the transport associated with the event
+     */
+    public Transport getTransport() {
+        return transport;
+    }
 
-  /**
-   * Returns the transport associated with the event.
-   *
-   * @return the transport associated with the event
-   */
-  public Transport getTransport() {
-    return transport;
-  }
+    /**
+     * Returns the owning connection generation.
+     *
+     * @return the owning connection generation
+     */
+    public long getConnectionId() {
+        return connectionId;
+    }
 
-  /**
-   * Returns the owning connection generation.
-   *
-   * @return the owning connection generation
-   */
-  public long getConnectionId() {
-    return connectionId;
-  }
+    /**
+     * Returns the decoded payload, or null for non-message events.
+     *
+     * @return the decoded payload, or null for non-message events
+     */
+    public Message getMessage() {
+        return message;
+    }
 
-  /**
-   * Returns the decoded payload, or null for non-message events.
-   *
-   * @return the decoded payload, or null for non-message events
-   */
-  public Message getMessage() {
-    return message;
-  }
+    /**
+     * Returns the associated failure, or null.
+     *
+     * @return the associated failure, or null
+     */
+    public Throwable getError() {
+        return error;
+    }
 
-  /**
-   * Returns the associated failure, or null.
-   *
-   * @return the associated failure, or null
-   */
-  public Throwable getError() {
-    return error;
-  }
+    /**
+     * Returns the diagnostic reason, or null.
+     *
+     * @return the diagnostic reason, or null
+     */
+    public String getReason() {
+        return reason;
+    }
 
-  /**
-   * Returns the diagnostic reason, or null.
-   *
-   * @return the diagnostic reason, or null
-   */
-  public String getReason() {
-    return reason;
-  }
+    /**
+     * Returns a summary that does not expose credentials or payload values.
+     *
+     * @return a summary that does not expose credentials or payload values
+     */
+    public String toString() {
+        return "ClientEvent[type="
+                + type
+                + ", transport="
+                + transport
+                + ", connectionId="
+                + connectionId
+                + ", reason="
+                + reason
+                + "]";
+    }
 
-  /**
-   * Returns a summary that does not expose credentials or payload values.
-   *
-   * @return a summary that does not expose credentials or payload values
-   */
-  public String toString() {
-    return "ClientEvent[type="
-        + type
-        + ", transport="
-        + transport
-        + ", connectionId="
-        + connectionId
-        + ", reason="
-        + reason
-        + "]";
-  }
+    /**
+     * Lifecycle, payload and diagnostic event categories.
+     */
+    public enum Type {
+        /**
+         * The stream handshake completed; application login has not run automatically.
+         */
+        CONNECTED,
+        /**
+         * Connection establishment or its TLS/WebSocket handshake failed.
+         */
+        CONNECT_FAILED,
+        /**
+         * The stream context closed; queued terminal diagnostics may still be pumped.
+         */
+        DISCONNECTED,
+        /**
+         * A complete application message was decoded.
+         */
+        MESSAGE,
+        /**
+         * A UDP socket opened; application registration may still be pending.
+         */
+        UDP_OPENED,
+        /**
+         * The UDP socket closed independently or with its stream.
+         */
+        UDP_CLOSED,
+        /**
+         * A transport, listener, codec or keepalive failure was recorded.
+         */
+        ERROR
+    }
+
+    /**
+     * Transport associated with a decoded event.
+     */
+    public enum Transport {
+        /**
+         * A TCP or TLS stream.
+         */
+        TCP,
+        /**
+         * A WS or WSS binary-message stream.
+         */
+        WEB_SOCKET,
+        /**
+         * A peer-filtered datagram socket.
+         */
+        UDP
+    }
 }

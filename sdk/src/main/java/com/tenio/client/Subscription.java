@@ -24,11 +24,13 @@ THE SOFTWARE.
 
 package com.tenio.client;
 
-/** Removes a listener without owning the client. Idempotent. */
+/**
+ * Removes a listener without owning the client. Idempotent.
+ */
 public interface Subscription {
-  /**
-   * Removes the associated listener registration. Repeated removal is safe and does not close the
-   * client.
-   */
-  void remove();
+    /**
+     * Removes the associated listener registration. Repeated removal is safe and does not close the
+     * client.
+     */
+    void remove();
 }

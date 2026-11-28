@@ -24,85 +24,88 @@ THE SOFTWARE.
 
 package com.tenio.client;
 
-/** Immutable totals for this client's lifetime; local sends do not imply server acknowledgement. */
+/**
+ * Immutable totals for this client's lifetime; local sends do not imply server acknowledgement.
+ */
 public final class ClientStatistics {
-  private final long receivedPackets,
-      sentPackets,
-      receivedBytes,
-      sentBytes,
-      rejectedSends,
-      eventOverflows;
 
-  /**
-   * Captures immutable cumulative counters for one client instance.
-   *
-   * @param rp total decoded application packets received
-   * @param sp total packets handed to socket writes
-   * @param rb total TenIO-framed bytes received, excluding WebSocket/TLS framing
-   * @param sb total TenIO-framed bytes written, excluding WebSocket/TLS framing
-   * @param rejected outbound queue rejections; callers retain responsibility for retries
-   * @param overflows event queue overflows that aborted a connection
-   */
-  public ClientStatistics(long rp, long sp, long rb, long sb, long rejected, long overflows) {
-    receivedPackets = rp;
-    sentPackets = sp;
-    receivedBytes = rb;
-    sentBytes = sb;
-    rejectedSends = rejected;
-    eventOverflows = overflows;
-  }
+    private final long receivedPackets,
+            sentPackets,
+            receivedBytes,
+            sentBytes,
+            rejectedSends,
+            eventOverflows;
 
-  /**
-   * Returns total successfully decoded packets received.
-   *
-   * @return total successfully decoded packets received
-   */
-  public long getReceivedPackets() {
-    return receivedPackets;
-  }
+    /**
+     * Captures immutable cumulative counters for one client instance.
+     *
+     * @param rp        total decoded application packets received
+     * @param sp        total packets handed to socket writes
+     * @param rb        total TenIO-framed bytes received, excluding WebSocket/TLS framing
+     * @param sb        total TenIO-framed bytes written, excluding WebSocket/TLS framing
+     * @param rejected  outbound queue rejections; callers retain responsibility for retries
+     * @param overflows event queue overflows that aborted a connection
+     */
+    public ClientStatistics(long rp, long sp, long rb, long sb, long rejected, long overflows) {
+        receivedPackets = rp;
+        sentPackets = sp;
+        receivedBytes = rb;
+        sentBytes = sb;
+        rejectedSends = rejected;
+        eventOverflows = overflows;
+    }
 
-  /**
-   * Returns total packets written to the local sockets.
-   *
-   * @return total packets written to the local sockets
-   */
-  public long getSentPackets() {
-    return sentPackets;
-  }
+    /**
+     * Returns total successfully decoded packets received.
+     *
+     * @return total successfully decoded packets received
+     */
+    public long getReceivedPackets() {
+        return receivedPackets;
+    }
 
-  /**
-   * Returns TenIO-framed bytes received, excluding TLS/WebSocket framing.
-   *
-   * @return TenIO-framed bytes received, excluding TLS/WebSocket framing
-   */
-  public long getReceivedBytes() {
-    return receivedBytes;
-  }
+    /**
+     * Returns total packets written to the local sockets.
+     *
+     * @return total packets written to the local sockets
+     */
+    public long getSentPackets() {
+        return sentPackets;
+    }
 
-  /**
-   * Returns TenIO-framed bytes written, excluding TLS/WebSocket framing.
-   *
-   * @return TenIO-framed bytes written, excluding TLS/WebSocket framing
-   */
-  public long getSentBytes() {
-    return sentBytes;
-  }
+    /**
+     * Returns TenIO-framed bytes received, excluding TLS/WebSocket framing.
+     *
+     * @return TenIO-framed bytes received, excluding TLS/WebSocket framing
+     */
+    public long getReceivedBytes() {
+        return receivedBytes;
+    }
 
-  /**
-   * Returns local outbound queue rejections.
-   *
-   * @return local outbound queue rejections
-   */
-  public long getRejectedSends() {
-    return rejectedSends;
-  }
+    /**
+     * Returns TenIO-framed bytes written, excluding TLS/WebSocket framing.
+     *
+     * @return TenIO-framed bytes written, excluding TLS/WebSocket framing
+     */
+    public long getSentBytes() {
+        return sentBytes;
+    }
 
-  /**
-   * Returns event queue overflows that aborted a connection.
-   *
-   * @return event queue overflows that aborted a connection
-   */
-  public long getEventOverflows() {
-    return eventOverflows;
-  }
+    /**
+     * Returns local outbound queue rejections.
+     *
+     * @return local outbound queue rejections
+     */
+    public long getRejectedSends() {
+        return rejectedSends;
+    }
+
+    /**
+     * Returns event queue overflows that aborted a connection.
+     *
+     * @return event queue overflows that aborted a connection
+     */
+    public long getEventOverflows() {
+        return eventOverflows;
+    }
 }

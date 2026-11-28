@@ -30,6 +30,7 @@ import java.io.IOException;
  * Encodes/decodes one DataMap or DataArray with bounded input, output and nesting.
  */
 public interface MessageCodec {
+
     /**
      * Serializes one supported application root with bounded output and nesting.
      *

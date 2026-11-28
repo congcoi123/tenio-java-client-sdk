@@ -24,28 +24,30 @@ THE SOFTWARE.
 
 package com.tenio.client.data;
 
-/** A basic collection interface for the self-definition map and array type. */
+/**
+ * A basic collection interface for the self-definition map and array type.
+ */
 public interface DataCollection {
 
-  /**
-   * Serializes an object to its corresponding array of <code>bytes</code>.
-   *
-   * @return the object's array of binaries
-   */
-  byte[] toBinaries();
+    /**
+     * Serializes an object to its corresponding array of <code>bytes</code>.
+     *
+     * @return the object's array of binaries
+     */
+    byte[] toBinaries();
 
-  /**
-   * Retrieves the number of elements in collection.
-   *
-   * @return the collection's size
-   */
-  int size();
+    /**
+     * Retrieves the number of elements in collection.
+     *
+     * @return the collection's size
+     */
+    int size();
 
-  /**
-   * Retrieves the data type.
-   *
-   * @return the {@link DataType}
-   * @since 0.6.7
-   */
-  DataType getType();
+    /**
+     * Retrieves the data type.
+     *
+     * @return the {@link DataType}
+     * @since 0.6.7
+     */
+    DataType getType();
 }

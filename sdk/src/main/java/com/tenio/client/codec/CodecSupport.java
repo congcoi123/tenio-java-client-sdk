@@ -31,35 +31,34 @@ import java.util.IdentityHashMap;
 
 final class CodecSupport {
 
-  static void require(boolean value, String message) throws IOException {
-    if (!value) {
-      throw new IOException(message);
-    }
-  }
-
-  static final class Output extends OutputStream {
-    final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-    final int maximum;
-
-    Output(int maximum) {
-      this.maximum = maximum;
+    static void require(boolean value, String message) throws IOException {
+        if (!value) {
+            throw new IOException(message);
+        }
     }
 
-    public void write(int value) throws IOException {
-      require(bytes.size() < maximum, "Payload limit exceeded");
-      bytes.write(value);
+    static void enter(Object value, int depth, IdentityHashMap<Object, Boolean> visiting) throws IOException {
+        require(depth <= 64, "Nesting limit exceeded");
+        require(!visiting.containsKey(value), "Cyclic payload");
+        visiting.put(value, Boolean.TRUE);
     }
 
-    public void write(byte[] value, int off, int len) throws IOException {
-      require(len <= maximum - bytes.size(), "Payload limit exceeded");
-      bytes.write(value, off, len);
-    }
-  }
+    static final class Output extends OutputStream {
+        final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        final int maximum;
 
-  static void enter(Object value, int depth, IdentityHashMap<Object, Boolean> visiting)
-      throws IOException {
-    require(depth <= 64, "Nesting limit exceeded");
-    require(!visiting.containsKey(value), "Cyclic payload");
-    visiting.put(value, Boolean.TRUE);
-  }
+        Output(int maximum) {
+            this.maximum = maximum;
+        }
+
+        public void write(int value) throws IOException {
+            require(bytes.size() < maximum, "Payload limit exceeded");
+            bytes.write(value);
+        }
+
+        public void write(byte[] value, int off, int len) throws IOException {
+            require(len <= maximum - bytes.size(), "Payload limit exceeded");
+            bytes.write(value, off, len);
+        }
+    }
 }

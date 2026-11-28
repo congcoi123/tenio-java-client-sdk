@@ -27,199 +27,204 @@ package com.tenio.client;
 import com.tenio.client.codec.PacketCodec;
 import com.tenio.client.codec.PayloadTransform;
 import com.tenio.client.codec.WireFormat;
-import java.net.URI;
+
 import javax.net.ssl.SSLSocketFactory;
+import java.net.URI;
 
 /**
  * Immutable per-connection settings. TLS uses the platform trust store and hostname verification.
  */
 public final class ClientOptions {
-  final URI address;
-  final WireFormat format;
-  final int connectTimeout, maximumPacket, queueCapacity, maximumQueuedBytes;
-  final PacketCodec codec;
-  final SSLSocketFactory ssl;
 
-  private ClientOptions(Builder b) {
-    address = b.address;
-    format = b.format;
-    connectTimeout = b.timeout;
-    maximumPacket = b.packet;
-    queueCapacity = b.queue;
-    maximumQueuedBytes = b.bytes;
-    ssl = b.ssl;
-    codec = new PacketCodec(b.packet, b.compressor, b.encryptor, b.threshold);
-  }
+    final URI address;
+    final WireFormat format;
+    final int connectTimeout, maximumPacket, queueCapacity, maximumQueuedBytes;
+    final PacketCodec codec;
+    final SSLSocketFactory ssl;
 
-  /**
-   * Returns the configured endpoint URI.
-   *
-   * @return the immutable endpoint URI
-   */
-  public URI getAddress() {
-    return address;
-  }
-
-  /**
-   * Returns the default outgoing serialization format; incoming packets identify their own format.
-   *
-   * @return the outgoing format
-   */
-  public WireFormat getWireFormat() {
-    return format;
-  }
-
-  /** Mutable connection-settings builder; build validates and copies its values. */
-  public static final class Builder {
-    private URI address;
-    private WireFormat format = WireFormat.ZERO;
-    private int timeout = 5000,
-        packet = 1024 * 1024,
-        queue = 128,
-        bytes = 4 * 1024 * 1024,
-        threshold;
-    private PayloadTransform compressor, encryptor;
-    private SSLSocketFactory ssl = (SSLSocketFactory) SSLSocketFactory.getDefault();
-
-    /**
-     * Creates a connection-options builder. Defaults are Zero, a 5000 ms connect/handshake timeout,
-     * a 1 MiB payload limit, 128 queued messages and a 4 MiB queued-byte bound per transport.
-     *
-     * @param address endpoint URI using tcp, tls, ws or wss; credentials in the URI are rejected
-     * @return a new independent builder
-     */
-    public static Builder newInstance(String address) {
-      return new Builder(address);
-    }
-
-    private Builder(String text) {
-      address = URI.create(text);
+    private ClientOptions(Builder b) {
+        address = b.address;
+        format = b.format;
+        connectTimeout = b.timeout;
+        maximumPacket = b.packet;
+        queueCapacity = b.queue;
+        maximumQueuedBytes = b.bytes;
+        ssl = b.ssl;
+        codec = new PacketCodec(b.packet, b.compressor, b.encryptor, b.threshold);
     }
 
     /**
-     * Selects the default outgoing payload format. Both supported incoming formats can still be
-     * decoded.
+     * Returns the configured endpoint URI.
      *
-     * @param value non-null outgoing format
-     * @return this builder
+     * @return the immutable endpoint URI
      */
-    public Builder setWireFormat(WireFormat value) {
-      format = value;
-      return this;
+    public URI getAddress() {
+        return address;
     }
 
     /**
-     * Configures the positive TCP connect and TLS/WebSocket handshake read timeout. Platform DNS
-     * resolution and socket writes are not bounded by this setting.
+     * Returns the default outgoing serialization format; incoming packets identify their own format.
      *
-     * @param value positive timeout in milliseconds
-     * @return this builder
+     * @return the outgoing format
      */
-    public Builder setConnectTimeoutMillis(int value) {
-      timeout = value;
-      return this;
+    public WireFormat getWireFormat() {
+        return format;
     }
 
     /**
-     * Sets the maximum encoded and decoded payload size, from 3 bytes through 16 MiB. Decode
-     * nesting remains bounded to 64 levels.
-     *
-     * @param value maximum payload size from 3 through 16777216 bytes
-     * @return this builder
+     * Mutable connection-settings builder; build validates and copies its values.
      */
-    public Builder setMaximumPacketBytes(int value) {
-      packet = value;
-      return this;
-    }
+    public static final class Builder {
 
-    /**
-     * Sets per-transport outbound count and byte bounds. Byte admission includes the packet
-     * currently being written; queue rejection is returned to send callers.
-     *
-     * @param messages maximum queued outbound messages per transport; must be positive
-     * @param maximumBytes maximum accepted output/payload size in bytes
-     * @return this builder
-     */
-    public Builder setOutboundLimits(int messages, int maximumBytes) {
-      queue = messages;
-      bytes = maximumBytes;
-      return this;
-    }
+        private final URI address;
+        private WireFormat format = WireFormat.ZERO;
+        private int timeout = 5000,
+                packet = 1024 * 1024,
+                queue = 128,
+                bytes = 4 * 1024 * 1024,
+                threshold;
+        private PayloadTransform compressor, encryptor;
+        private SSLSocketFactory ssl = (SSLSocketFactory) SSLSocketFactory.getDefault();
 
-    /**
-     * Installs a thread-safe packet compressor/decompressor matching the server. A positive
-     * threshold enables outgoing compression; compressed incoming packets require the configured
-     * transform even when the threshold is zero.
-     *
-     * @param value thread-safe compressor/decompressor matching the server, or null when unused
-     * @param thresholdBytes positive size threshold for outgoing compression; zero disables
-     *     outgoing compression
-     * @return this builder
-     */
-    public Builder setCompression(PayloadTransform value, int thresholdBytes) {
-      compressor = value;
-      threshold = thresholdBytes;
-      return this;
-    }
+        private Builder(String text) {
+            address = URI.create(text);
+        }
 
-    /**
-     * Installs a thread-safe application packet encryptor/decryptor matching the server. This is
-     * separate from TLS; no built-in encryption algorithm or key is assumed.
-     *
-     * @param value thread-safe encryptor/decryptor matching the server, or null for no packet
-     *     encryption
-     * @return this builder
-     */
-    public Builder setEncryption(PayloadTransform value) {
-      encryptor = value;
-      return this;
-    }
+        /**
+         * Creates a connection-options builder. Defaults are Zero, a 5000 ms connect/handshake timeout,
+         * a 1 MiB payload limit, 128 queued messages and a 4 MiB queued-byte bound per transport.
+         *
+         * @param address endpoint URI using tcp, tls, ws or wss; credentials in the URI are rejected
+         * @return a new independent builder
+         */
+        public static Builder newInstance(String address) {
+            return new Builder(address);
+        }
 
-    /**
-     * Selects the TLS socket factory. TLS 1.2 or newer and hostname verification remain enforced;
-     * applications can supply their own trust store without disabling identity checks.
-     *
-     * @param value non-null TLS factory with the intended trust store
-     * @return this builder
-     */
-    public Builder setSslSocketFactory(SSLSocketFactory value) {
-      ssl = value;
-      return this;
-    }
+        /**
+         * Selects the default outgoing payload format. Both supported incoming formats can still be
+         * decoded.
+         *
+         * @param value non-null outgoing format
+         * @return this builder
+         */
+        public Builder setWireFormat(WireFormat value) {
+            format = value;
+            return this;
+        }
 
-    /**
-     * Validates URI, sizes and transform settings and captures an immutable configuration. TCP/TLS
-     * require an explicit port; WS/WSS default to 80/443.
-     *
-     * @return validated immutable connection options
-     * @throws IllegalArgumentException if the endpoint or resource limits are invalid
-     */
-    public ClientOptions build() {
-      String scheme = address.getScheme();
-      if (!("tcp".equals(scheme)
-              || "tls".equals(scheme)
-              || "ws".equals(scheme)
-              || "wss".equals(scheme))
-          || address.getHost() == null
-          || address.getUserInfo() != null
-          || address.getFragment() != null
-          || address.getPort() > 65535
-          || address.getPort() == 0
-          || timeout < 1
-          || packet < 3
-          || packet > 16 * 1024 * 1024
-          || queue < 1
-          || bytes < packet + 5
-          || format == null
-          || ssl == null
-          || threshold < 0
-          || (threshold > 0 && compressor == null)) {
-        throw new IllegalArgumentException("Invalid connection options");
-      }
-      if (("tcp".equals(scheme) || "tls".equals(scheme)) && address.getPort() < 1) {
-        throw new IllegalArgumentException("TCP/TLS port is required");
-      }
-      return new ClientOptions(this);
+        /**
+         * Configures the positive TCP connect and TLS/WebSocket handshake read timeout. Platform DNS
+         * resolution and socket writes are not bounded by this setting.
+         *
+         * @param value positive timeout in milliseconds
+         * @return this builder
+         */
+        public Builder setConnectTimeoutMillis(int value) {
+            timeout = value;
+            return this;
+        }
+
+        /**
+         * Sets the maximum encoded and decoded payload size, from 3 bytes through 16 MiB. Decode
+         * nesting remains bounded to 64 levels.
+         *
+         * @param value maximum payload size from 3 through 16777216 bytes
+         * @return this builder
+         */
+        public Builder setMaximumPacketBytes(int value) {
+            packet = value;
+            return this;
+        }
+
+        /**
+         * Sets per-transport outbound count and byte bounds. Byte admission includes the packet
+         * currently being written; queue rejection is returned to send callers.
+         *
+         * @param messages     maximum queued outbound messages per transport; must be positive
+         * @param maximumBytes maximum accepted output/payload size in bytes
+         * @return this builder
+         */
+        public Builder setOutboundLimits(int messages, int maximumBytes) {
+            queue = messages;
+            bytes = maximumBytes;
+            return this;
+        }
+
+        /**
+         * Installs a thread-safe packet compressor/decompressor matching the server. A positive
+         * threshold enables outgoing compression; compressed incoming packets require the configured
+         * transform even when the threshold is zero.
+         *
+         * @param value          thread-safe compressor/decompressor matching the server, or null when unused
+         * @param thresholdBytes positive size threshold for outgoing compression; zero disables
+         *                       outgoing compression
+         * @return this builder
+         */
+        public Builder setCompression(PayloadTransform value, int thresholdBytes) {
+            compressor = value;
+            threshold = thresholdBytes;
+            return this;
+        }
+
+        /**
+         * Installs a thread-safe application packet encryptor/decryptor matching the server. This is
+         * separate from TLS; no built-in encryption algorithm or key is assumed.
+         *
+         * @param value thread-safe encryptor/decryptor matching the server, or null for no packet
+         *              encryption
+         * @return this builder
+         */
+        public Builder setEncryption(PayloadTransform value) {
+            encryptor = value;
+            return this;
+        }
+
+        /**
+         * Selects the TLS socket factory. TLS 1.2 or newer and hostname verification remain enforced;
+         * applications can supply their own trust store without disabling identity checks.
+         *
+         * @param value non-null TLS factory with the intended trust store
+         * @return this builder
+         */
+        public Builder setSslSocketFactory(SSLSocketFactory value) {
+            ssl = value;
+            return this;
+        }
+
+        /**
+         * Validates URI, sizes and transform settings and captures an immutable configuration. TCP/TLS
+         * require an explicit port; WS/WSS default to 80/443.
+         *
+         * @return validated immutable connection options
+         * @throws IllegalArgumentException if the endpoint or resource limits are invalid
+         */
+        public ClientOptions build() {
+            String scheme = address.getScheme();
+            if (!("tcp".equals(scheme)
+                    || "tls".equals(scheme)
+                    || "ws".equals(scheme)
+                    || "wss".equals(scheme))
+                    || address.getHost() == null
+                    || address.getUserInfo() != null
+                    || address.getFragment() != null
+                    || address.getPort() > 65535
+                    || address.getPort() == 0
+                    || timeout < 1
+                    || packet < 3
+                    || packet > 16 * 1024 * 1024
+                    || queue < 1
+                    || bytes < packet + 5
+                    || format == null
+                    || ssl == null
+                    || threshold < 0
+                    || (threshold > 0 && compressor == null)) {
+                throw new IllegalArgumentException("Invalid connection options");
+            }
+            if (("tcp".equals(scheme) || "tls".equals(scheme)) && address.getPort() < 1) {
+                throw new IllegalArgumentException("TCP/TLS port is required");
+            }
+            return new ClientOptions(this);
+        }
     }
-  }
 }

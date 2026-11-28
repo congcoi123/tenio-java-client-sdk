@@ -30,25 +30,26 @@ import java.io.IOException;
  * Application-selected compression/encryption matching the server. Must obey maximum output size.
  */
 public interface PayloadTransform {
-  /**
-   * Transforms outgoing bytes. Implementations must be thread-safe, preserve input ownership and
-   * enforce the supplied output bound.
-   *
-   * @param source input bytes or source values; must not be null
-   * @param maximumBytes maximum accepted output/payload size in bytes
-   * @return transformed non-empty bytes within the supplied size limit
-   * @throws IOException if encoding, protocol validation, size bounds or network I/O fails
-   */
-  byte[] encode(byte[] source, int maximumBytes) throws IOException;
 
-  /**
-   * Reverses a configured packet transform. Implementations must reject malformed input and limit
-   * expansion before allocating excessive output.
-   *
-   * @param source input bytes or source values; must not be null
-   * @param maximumBytes maximum accepted output/payload size in bytes
-   * @return decoded non-empty bytes within the supplied size limit
-   * @throws IOException if encoding, protocol validation, size bounds or network I/O fails
-   */
-  byte[] decode(byte[] source, int maximumBytes) throws IOException;
+    /**
+     * Transforms outgoing bytes. Implementations must be thread-safe, preserve input ownership and
+     * enforce the supplied output bound.
+     *
+     * @param source       input bytes or source values; must not be null
+     * @param maximumBytes maximum accepted output/payload size in bytes
+     * @return transformed non-empty bytes within the supplied size limit
+     * @throws IOException if encoding, protocol validation, size bounds or network I/O fails
+     */
+    byte[] encode(byte[] source, int maximumBytes) throws IOException;
+
+    /**
+     * Reverses a configured packet transform. Implementations must reject malformed input and limit
+     * expansion before allocating excessive output.
+     *
+     * @param source       input bytes or source values; must not be null
+     * @param maximumBytes maximum accepted output/payload size in bytes
+     * @return decoded non-empty bytes within the supplied size limit
+     * @throws IOException if encoding, protocol validation, size bounds or network I/O fails
+     */
+    byte[] decode(byte[] source, int maximumBytes) throws IOException;
 }

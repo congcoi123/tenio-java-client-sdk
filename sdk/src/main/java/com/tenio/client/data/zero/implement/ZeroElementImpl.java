@@ -27,40 +27,46 @@ package com.tenio.client.data.zero.implement;
 import com.tenio.client.data.zero.ZeroElement;
 import com.tenio.client.data.zero.ZeroType;
 
-/** This class holds a relationship between a self-definition data type and its value. */
+/**
+ * This class holds a relationship between a self-definition data type and its value.
+ */
 public class ZeroElementImpl implements ZeroElement {
 
-  private static final long serialVersionUID = -3839072498152322959L;
+    private static final long serialVersionUID = -3839072498152322959L;
 
-  /** Key. */
-  private final ZeroType type;
+    /**
+     * Key.
+     */
+    private final ZeroType type;
 
-  /** Value. */
-  private final Object data;
+    /**
+     * Value.
+     */
+    private final Object data;
 
-  /**
-   * Constructor.
-   *
-   * @param type {@link ZeroType}
-   * @param data {@link Object}
-   */
-  public ZeroElementImpl(ZeroType type, Object data) {
-    this.type = type;
-    this.data = data;
-  }
+    /**
+     * Constructor.
+     *
+     * @param type {@link ZeroType}
+     * @param data {@link Object}
+     */
+    public ZeroElementImpl(ZeroType type, Object data) {
+        this.type = type;
+        this.data = data;
+    }
 
-  @Override
-  public ZeroType getType() {
-    return type;
-  }
+    @Override
+    public ZeroType getType() {
+        return type;
+    }
 
-  @Override
-  public Object getData() {
-    return data;
-  }
+    @Override
+    public Object getData() {
+        return data;
+    }
 
-  @Override
-  public String toString() {
-    return "ZeroElement{" + "type=" + type + ", data=" + data + '}';
-  }
+    @Override
+    public String toString() {
+        return "ZeroElement{" + "type=" + type + ", data=" + data + '}';
+    }
 }

@@ -24,40 +24,48 @@ THE SOFTWARE.
 
 package com.tenio.client.codec;
 
-/** TenIO packet header data-type bits. */
+/**
+ * TenIO packet header data-type bits.
+ */
 public enum WireFormat {
-  /** TenIO Zero encoding; header identifier zero. */
-  ZERO(0),
-  /** MessagePack map encoding; header identifier one. */
-  MESSAGE_PACK(1);
-  private final int id;
 
-  WireFormat(int id) {
-    this.id = id;
-  }
+    /**
+     * TenIO Zero encoding; header identifier zero.
+     */
+    ZERO(0),
+    /**
+     * MessagePack map encoding; header identifier one.
+     */
+    MESSAGE_PACK(1);
 
-  /**
-   * Returns the two-bit TenIO header identifier.
-   *
-   * @return zero for Zero or one for MessagePack
-   */
-  public int getValue() {
-    return id;
-  }
+    private final int id;
 
-  /**
-   * Resolves a supported header identifier. Unknown values are rejected rather than guessed.
-   *
-   * @param id numeric wire identifier or connection generation
-   * @return the matching wire format
-   */
-  public static WireFormat getByValue(int id) {
-    if (id == 0) {
-      return ZERO;
+    WireFormat(int id) {
+        this.id = id;
     }
-    if (id == 1) {
-      return MESSAGE_PACK;
+
+    /**
+     * Resolves a supported header identifier. Unknown values are rejected rather than guessed.
+     *
+     * @param id numeric wire identifier or connection generation
+     * @return the matching wire format
+     */
+    public static WireFormat getByValue(int id) {
+        if (id == 0) {
+            return ZERO;
+        }
+        if (id == 1) {
+            return MESSAGE_PACK;
+        }
+        throw new IllegalArgumentException("Unsupported wire format");
     }
-    throw new IllegalArgumentException("Unsupported wire format");
-  }
+
+    /**
+     * Returns the two-bit TenIO header identifier.
+     *
+     * @return zero for Zero or one for MessagePack
+     */
+    public int getValue() {
+        return id;
+    }
 }

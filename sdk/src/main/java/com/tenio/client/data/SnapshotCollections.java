@@ -37,36 +37,37 @@ import java.util.Set;
  * @since 1.0.0
  */
 public final class SnapshotCollections {
-  private SnapshotCollections() {
-    throw new UnsupportedOperationException();
-  }
 
-  /**
-   * Copies elements into an immutable list, rejecting null elements.
-   *
-   * @param <T> element type
-   * @param values source elements
-   * @return detached immutable list
-   */
-  public static <T> List<T> list(Collection<? extends T> values) {
-    List<T> copy = new ArrayList<T>();
-    for (T value : values) {
-      if (value == null) {
-        throw new NullPointerException();
-      }
-      copy.add(value);
+    private SnapshotCollections() {
+        throw new UnsupportedOperationException();
     }
-    return Collections.unmodifiableList(copy);
-  }
 
-  /**
-   * Copies elements into an immutable set, rejecting null elements.
-   *
-   * @param <T> element type
-   * @param values source elements
-   * @return detached immutable set
-   */
-  public static <T> Set<T> set(Collection<? extends T> values) {
-    return Collections.unmodifiableSet(new HashSet<T>(list(values)));
-  }
+    /**
+     * Copies elements into an immutable list, rejecting null elements.
+     *
+     * @param <T>    element type
+     * @param values source elements
+     * @return detached immutable list
+     */
+    public static <T> List<T> list(Collection<? extends T> values) {
+        List<T> copy = new ArrayList<T>();
+        for (T value : values) {
+            if (value == null) {
+                throw new NullPointerException();
+            }
+            copy.add(value);
+        }
+        return Collections.unmodifiableList(copy);
+    }
+
+    /**
+     * Copies elements into an immutable set, rejecting null elements.
+     *
+     * @param <T>    element type
+     * @param values source elements
+     * @return detached immutable set
+     */
+    public static <T> Set<T> set(Collection<? extends T> values) {
+        return Collections.unmodifiableSet(new HashSet<T>(list(values)));
+    }
 }

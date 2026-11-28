@@ -33,93 +33,92 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Creates detached, recursively unmodifiable snapshots for generic data containers. */
+/**
+ * Creates detached, recursively unmodifiable snapshots for generic data containers.
+ */
 public final class ImmutableSnapshot {
 
-  private ImmutableSnapshot() {
-    throw new UnsupportedOperationException("This class does not support creating an instance");
-  }
-
-  /**
-   * Creates a recursively detached map that permits null keys and values. Arrays are represented as
-   * unmodifiable lists so callers cannot mutate snapshot contents.
-   *
-   * @param source source map
-   * @return immutable snapshot
-   */
-  public static Map<String, Object> ofMap(Map<String, Object> source) {
-    return copyMap(source, new IdentityHashMap<Object, Boolean>());
-  }
-
-  /**
-   * Creates a recursively detached list that permits null values. Arrays are represented as
-   * unmodifiable lists so callers cannot mutate snapshot contents.
-   *
-   * @param source source collection
-   * @return immutable snapshot
-   */
-  public static List<Object> ofCollection(Collection<?> source) {
-    return copyCollection(source, new IdentityHashMap<Object, Boolean>());
-  }
-
-  private static Map<String, Object> copyMap(
-      Map<String, Object> source, IdentityHashMap<Object, Boolean> visiting) {
-    enter(source, visiting);
-    try {
-      java.util.LinkedHashMap<java.lang.String, java.lang.Object> result =
-          new LinkedHashMap<String, Object>(source.size());
-      for (Map.Entry<String, Object> entry : source.entrySet()) {
-        result.put(entry.getKey(), copy(entry.getValue(), visiting));
-      }
-      return Collections.unmodifiableMap(result);
-    } finally {
-      visiting.remove(source);
+    private ImmutableSnapshot() {
+        throw new UnsupportedOperationException("This class does not support creating an instance");
     }
-  }
 
-  private static List<Object> copyCollection(
-      Collection<?> source, IdentityHashMap<Object, Boolean> visiting) {
-    enter(source, visiting);
-    try {
-      java.util.ArrayList<java.lang.Object> result = new ArrayList<>(source.size());
-      for (java.lang.Object value : source) {
-        result.add(copy(value, visiting));
-      }
-      return Collections.unmodifiableList(result);
-    } finally {
-      visiting.remove(source);
+    /**
+     * Creates a recursively detached map that permits null keys and values. Arrays are represented as
+     * unmodifiable lists so callers cannot mutate snapshot contents.
+     *
+     * @param source source map
+     * @return immutable snapshot
+     */
+    public static Map<String, Object> ofMap(Map<String, Object> source) {
+        return copyMap(source, new IdentityHashMap<Object, Boolean>());
     }
-  }
 
-  @SuppressWarnings("unchecked")
-  private static Object copy(Object value, IdentityHashMap<Object, Boolean> visiting) {
-    if (value instanceof Map<?, ?>) {
-      Map<?, ?> map = (Map<?, ?>) value;
-      return copyMap((Map<String, Object>) map, visiting);
+    /**
+     * Creates a recursively detached list that permits null values. Arrays are represented as
+     * unmodifiable lists so callers cannot mutate snapshot contents.
+     *
+     * @param source source collection
+     * @return immutable snapshot
+     */
+    public static List<Object> ofCollection(Collection<?> source) {
+        return copyCollection(source, new IdentityHashMap<Object, Boolean>());
     }
-    if (value instanceof Collection<?>) {
-      Collection<?> collection = (Collection<?>) value;
-      return copyCollection(collection, visiting);
-    }
-    if (value != null && value.getClass().isArray()) {
-      enter(value, visiting);
-      try {
-        int length = Array.getLength(value);
-        java.util.ArrayList<java.lang.Object> result = new ArrayList<>(length);
-        for (int i = 0; i < length; i++) {
-          result.add(copy(Array.get(value, i), visiting));
+
+    private static Map<String, Object> copyMap(Map<String, Object> source, IdentityHashMap<Object, Boolean> visiting) {
+        enter(source, visiting);
+        try {
+            LinkedHashMap<String, Object> result = new LinkedHashMap<>(source.size());
+            for (Map.Entry<String, Object> entry : source.entrySet()) {
+                result.put(entry.getKey(), copy(entry.getValue(), visiting));
+            }
+            return Collections.unmodifiableMap(result);
+        } finally {
+            visiting.remove(source);
         }
-        return Collections.unmodifiableList(result);
-      } finally {
-        visiting.remove(value);
-      }
     }
-    return value;
-  }
 
-  private static void enter(Object value, IdentityHashMap<Object, Boolean> visiting) {
-    if (visiting.put(value, Boolean.TRUE) != null) {
-      throw new IllegalArgumentException("Cyclic data cannot be represented as a snapshot");
+    private static List<Object> copyCollection(Collection<?> source, IdentityHashMap<Object, Boolean> visiting) {
+        enter(source, visiting);
+        try {
+            ArrayList<Object> result = new ArrayList<>(source.size());
+            for (Object value : source) {
+                result.add(copy(value, visiting));
+            }
+            return Collections.unmodifiableList(result);
+        } finally {
+            visiting.remove(source);
+        }
     }
-  }
+
+    @SuppressWarnings("unchecked")
+    private static Object copy(Object value, IdentityHashMap<Object, Boolean> visiting) {
+        if (value instanceof Map<?, ?>) {
+            Map<?, ?> map = (Map<?, ?>) value;
+            return copyMap((Map<String, Object>) map, visiting);
+        }
+        if (value instanceof Collection<?>) {
+            Collection<?> collection = (Collection<?>) value;
+            return copyCollection(collection, visiting);
+        }
+        if (value != null && value.getClass().isArray()) {
+            enter(value, visiting);
+            try {
+                int length = Array.getLength(value);
+                ArrayList<Object> result = new ArrayList<>(length);
+                for (int i = 0; i < length; i++) {
+                    result.add(copy(Array.get(value, i), visiting));
+                }
+                return Collections.unmodifiableList(result);
+            } finally {
+                visiting.remove(value);
+            }
+        }
+        return value;
+    }
+
+    private static void enter(Object value, IdentityHashMap<Object, Boolean> visiting) {
+        if (visiting.put(value, Boolean.TRUE) != null) {
+            throw new IllegalArgumentException("Cyclic data cannot be represented as a snapshot");
+        }
+    }
 }

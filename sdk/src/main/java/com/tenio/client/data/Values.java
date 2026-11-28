@@ -24,40 +24,44 @@ THE SOFTWARE.
 
 package com.tenio.client.data;
 
-/** Supported scalar/collection types; codecs perform depth, size and cycle checks. */
+/**
+ * Supported scalar/collection types; codecs perform depth, size and cycle checks.
+ */
 public final class Values {
-  private Values() {}
 
-  /**
-   * Checks whether a value belongs to the supported Java scalar/map/array set. Structural depth,
-   * cycles and wire-size limits are checked during serialization.
-   *
-   * @param v supported scalar, typed primitive/string array, DataMap, DataArray or null
-   * @throws IllegalArgumentException if the Java type is unsupported
-   */
-  public static void validate(Object v) {
-    if (v == null
-        || v instanceof Boolean
-        || v instanceof Byte
-        || v instanceof Short
-        || v instanceof Integer
-        || v instanceof Long
-        || v instanceof Float
-        || v instanceof Double
-        || v instanceof String
-        || v instanceof DataCollection
-        || v instanceof DataMap
-        || v instanceof DataArray
-        || v instanceof boolean[]
-        || v instanceof byte[]
-        || v instanceof short[]
-        || v instanceof int[]
-        || v instanceof long[]
-        || v instanceof float[]
-        || v instanceof double[]
-        || v instanceof String[]) {
-      return;
+    private Values() {
     }
-    throw new IllegalArgumentException("Unsupported payload type: " + v.getClass().getName());
-  }
+
+    /**
+     * Checks whether a value belongs to the supported Java scalar/map/array set. Structural depth,
+     * cycles and wire-size limits are checked during serialization.
+     *
+     * @param v supported scalar, typed primitive/string array, DataMap, DataArray or null
+     * @throws IllegalArgumentException if the Java type is unsupported
+     */
+    public static void validate(Object v) {
+        if (v == null
+                || v instanceof Boolean
+                || v instanceof Byte
+                || v instanceof Short
+                || v instanceof Integer
+                || v instanceof Long
+                || v instanceof Float
+                || v instanceof Double
+                || v instanceof String
+                || v instanceof DataCollection
+                || v instanceof DataMap
+                || v instanceof DataArray
+                || v instanceof boolean[]
+                || v instanceof byte[]
+                || v instanceof short[]
+                || v instanceof int[]
+                || v instanceof long[]
+                || v instanceof float[]
+                || v instanceof double[]
+                || v instanceof String[]) {
+            return;
+        }
+        throw new IllegalArgumentException("Unsupported payload type: " + v.getClass().getName());
+    }
 }

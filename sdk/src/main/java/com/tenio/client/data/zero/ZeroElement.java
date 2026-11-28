@@ -35,28 +35,28 @@ import java.util.Collection;
  */
 public interface ZeroElement extends Serializable {
 
-  /**
-   * Retrieves the type of element.
-   *
-   * @return type of data in {@link ZeroType}
-   */
-  ZeroType getType();
+    /**
+     * Retrieves the type of element.
+     *
+     * @return type of data in {@link ZeroType}
+     */
+    ZeroType getType();
 
-  /**
-   * Retrieves the data of element.
-   *
-   * @return an instance in wrapper class of primitive or array types
-   * @see Boolean
-   * @see Byte
-   * @see Short
-   * @see Integer
-   * @see Long
-   * @see Float
-   * @see Double
-   * @see String
-   * @see Collection
-   * @see ZeroArray
-   * @see ZeroMap
-   */
-  Object getData();
+    /**
+     * Retrieves the data of element.
+     *
+     * @return an instance in wrapper class of primitive or array types
+     * @see Boolean
+     * @see Byte
+     * @see Short
+     * @see Integer
+     * @see Long
+     * @see Float
+     * @see Double
+     * @see String
+     * @see Collection
+     * @see ZeroArray
+     * @see ZeroMap
+     */
+    Object getData();
 }

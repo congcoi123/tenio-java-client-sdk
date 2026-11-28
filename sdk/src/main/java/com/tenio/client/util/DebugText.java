@@ -25,84 +25,89 @@ THE SOFTWARE.
 package com.tenio.client.util;
 
 import com.tenio.client.data.DataArray;
+import com.tenio.client.data.DataCollection;
 import com.tenio.client.data.DataMap;
+
 import java.lang.reflect.Array;
 import java.util.Locale;
 
-/** Bounded, credential-redacted debug formatting. This is not a wire serializer. */
+/**
+ * Bounded, credential-redacted debug formatting. This is not a wire serializer.
+ */
 public final class DebugText {
-  private DebugText() {}
 
-  /**
-   * Creates a bounded display string with credential-like field names redacted. Binary arrays are
-   * summarized, strings are truncated, and nesting/output length are limited. It is not a wire or
-   * recovery serializer.
-   *
-   * @param data application payload; use DataMap, or DataArray with the Zero format
-   * @return the credential-redacted diagnostic representation
-   */
-  public static String format(Object data) {
-    StringBuilder out = new StringBuilder();
-    write(data, out, 0);
-    return out.length() > 4096 ? out.substring(0, 4096) + "..." : out.toString();
-  }
-
-  private static void write(Object value, StringBuilder out, int depth) {
-    if (out.length() > 4096 || depth > 8) {
-      out.append("...");
-      return;
+    private DebugText() {
     }
-    if (value instanceof com.tenio.client.data.DataCollection) {
-      com.tenio.client.data.DataCollection collection = (com.tenio.client.data.DataCollection) value;
-      out.append(value.getClass().getSimpleName()).append('[').append(collection.size()).append(']');
-    } else if (value instanceof DataMap) {
-      DataMap map = (DataMap) value;
-      out.append('{');
-      boolean first = true;
-      for (String key : map.getKeys()) {
-        if (out.length() > 4096) {
-          break;
+
+    /**
+     * Creates a bounded display string with credential-like field names redacted. Binary arrays are
+     * summarized, strings are truncated, and nesting/output length are limited. It is not a wire or
+     * recovery serializer.
+     *
+     * @param data application payload; use DataMap, or DataArray with the Zero format
+     * @return the credential-redacted diagnostic representation
+     */
+    public static String format(Object data) {
+        StringBuilder out = new StringBuilder();
+        write(data, out, 0);
+        return out.length() > 4096 ? out.substring(0, 4096) + "..." : out.toString();
+    }
+
+    private static void write(Object value, StringBuilder out, int depth) {
+        if (out.length() > 4096 || depth > 8) {
+            out.append("...");
+            return;
         }
-        if (!first) {
-          out.append(", ");
-        }
-        first = false;
-        out.append(key).append('=');
-        String k = key.toLowerCase(Locale.ROOT);
-        if (k.contains("token")
-            || k.contains("password")
-            || k.contains("secret")
-            || k.contains("credential")
-            || k.contains("authorization")) {
-          out.append("[redacted]");
+        if (value instanceof DataCollection) {
+            DataCollection collection = (DataCollection) value;
+            out.append(value.getClass().getSimpleName()).append('[').append(collection.size()).append(']');
+        } else if (value instanceof DataMap) {
+            DataMap map = (DataMap) value;
+            out.append('{');
+            boolean first = true;
+            for (String key : map.getKeys()) {
+                if (out.length() > 4096) {
+                    break;
+                }
+                if (!first) {
+                    out.append(", ");
+                }
+                first = false;
+                out.append(key).append('=');
+                String k = key.toLowerCase(Locale.ROOT);
+                if (k.contains("token")
+                        || k.contains("password")
+                        || k.contains("secret")
+                        || k.contains("credential")
+                        || k.contains("authorization")) {
+                    out.append("[redacted]");
+                } else {
+                    write(map.get(key), out, depth + 1);
+                }
+            }
+            out.append('}');
+        } else if (value instanceof DataArray) {
+            out.append('[');
+            for (Object item : (DataArray) value) {
+                if (out.length() > 4096) {
+                    break;
+                }
+                write(item, out, depth + 1);
+                out.append(',');
+            }
+            out.append(']');
+        } else if (value != null && value.getClass().isArray()) {
+            out.append(value.getClass().getComponentType().getSimpleName())
+                    .append('[')
+                    .append(Array.getLength(value))
+                    .append(']');
+        } else if (value instanceof String) {
+            String text = (String) value;
+            out.append(text.substring(0, Math.min(text.length(), 1024))
+                            .replace("\r", "\\r")
+                            .replace("\n", "\\n"));
         } else {
-          write(map.get(key), out, depth + 1);
+            out.append(value);
         }
-      }
-      out.append('}');
-    } else if (value instanceof DataArray) {
-      out.append('[');
-      for (Object item : (DataArray) value) {
-        if (out.length() > 4096) {
-          break;
-        }
-        write(item, out, depth + 1);
-        out.append(',');
-      }
-      out.append(']');
-    } else if (value != null && value.getClass().isArray()) {
-      out.append(value.getClass().getComponentType().getSimpleName())
-          .append('[')
-          .append(Array.getLength(value))
-          .append(']');
-    } else if (value instanceof String) {
-      String text = (String) value;
-      out.append(
-          text.substring(0, Math.min(text.length(), 1024))
-              .replace("\r", "\\r")
-              .replace("\n", "\\n"));
-    } else {
-      out.append(String.valueOf(value));
     }
-  }
 }

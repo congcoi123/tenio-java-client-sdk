@@ -43,6 +43,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public final class ConsoleClient {
 
+    private static final int EVENT_POLL_INTERVAL_MILLIS = 5;
+
     private ConsoleClient() {
     }
 
@@ -57,13 +59,14 @@ public final class ConsoleClient {
         final TenioClient client = new TenioClient();
         final ToolCommands commands = new ToolCommands(client);
         final AtomicBoolean running = new AtomicBoolean(true);
-        final ExecutorService worker = Executors.newSingleThreadExecutor(new ThreadFactory() {
-                                                                             public Thread newThread(Runnable r) {
-                                                                                 Thread t = new Thread(r, "tenio-console-commands");
-                                                                                 t.setDaemon(true);
-                                                                                 return t;
-                                                                             }
-                                                                         }
+        final ExecutorService worker = Executors.newSingleThreadExecutor(
+                new ThreadFactory() {
+                    public Thread newThread(Runnable r) {
+                        Thread t = new Thread(r, "tenio-console-commands");
+                        t.setDaemon(true);
+                        return t;
+                    }
+                }
         );
         for (ClientEvent.Type type : ClientEvent.Type.values()) {
             client.addEventListener(
@@ -116,8 +119,8 @@ public final class ConsoleClient {
         input.start();
         try {
             while (running.get()) {
-                client.pollEvents(100);
-                Thread.sleep(5);
+                client.pollEvents(ToolDefaults.EVENT_POLL_BATCH_SIZE);
+                Thread.sleep(EVENT_POLL_INTERVAL_MILLIS);
             }
         } finally {
             client.close();

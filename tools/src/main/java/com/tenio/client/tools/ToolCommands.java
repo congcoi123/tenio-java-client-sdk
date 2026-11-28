@@ -39,6 +39,17 @@ import java.util.List;
  * Small typed debug-command language shared by console and Swing.
  */
 public final class ToolCommands {
+
+    private static final int COMMAND_INDEX = 0;
+    private static final int FIRST_ARGUMENT_INDEX = 1;
+    private static final int SECOND_ARGUMENT_INDEX = 2;
+    private static final int ONE_ARGUMENT_WORD_COUNT = FIRST_ARGUMENT_INDEX + 1;
+    private static final int TWO_ARGUMENT_WORD_COUNT = SECOND_ARGUMENT_INDEX + 1;
+    private static final int HEX_RADIX = 16;
+    private static final int HEX_DIGITS_PER_BYTE = 2;
+    private static final int MAX_COMMAND_CHARACTERS = 16 * 1024;
+    private static final int EXAMPLE_COMMAND_CODE = 1;
+
     private final TenioClient client;
 
     /**
@@ -65,7 +76,7 @@ public final class ToolCommands {
                 + "udp-send <fields> | udp-close | disconnect | stats | clear | help | quit\n"
                 + "http <http(s)://host:port/path>\n"
                 + "Types: string, boolean, byte, short, int, long, float, double, null, hex\n"
-                + "Example: command 1 text:string=\"Hello SDK\"";
+                + "Example: command " + EXAMPLE_COMMAND_CODE + " text:string=\"Hello SDK\"";
     }
 
     private static String admitted(boolean value) {
@@ -110,10 +121,10 @@ public final class ToolCommands {
             } else if ("null".equals(type)) {
                 v = null;
             } else if ("hex".equals(type)) {
-                require(value.length() % 2 == 0);
-                byte[] b = new byte[value.length() / 2];
+                require(value.length() % HEX_DIGITS_PER_BYTE == 0);
+                byte[] b = new byte[value.length() / HEX_DIGITS_PER_BYTE];
                 for (int j = 0; j < b.length; j++) {
-                    b[j] = (byte) Integer.parseInt(value.substring(j * 2, j * 2 + 2), 16);
+                    b[j] = (byte) Integer.parseInt(value.substring(j * HEX_DIGITS_PER_BYTE, j * HEX_DIGITS_PER_BYTE + HEX_DIGITS_PER_BYTE), HEX_RADIX);
                 }
                 v = b;
             } else {
@@ -125,8 +136,8 @@ public final class ToolCommands {
     }
 
     static List<String> words(String line) {
-        require(line.length() <= 16384);
-        List<String> result = new ArrayList<String>();
+        require(line.length() <= MAX_COMMAND_CHARACTERS);
+        List<String> result = new ArrayList<>();
         StringBuilder word = new StringBuilder();
         boolean quote = false, escape = false, started = false;
         for (int i = 0; i < line.length(); i++) {
@@ -171,18 +182,17 @@ public final class ToolCommands {
         if (words.isEmpty()) {
             return "";
         }
-        String command = words.get(0);
+        String command = words.get(COMMAND_INDEX);
         if ("help".equals(command)) {
             return help();
         }
         if ("connect".equals(command)) {
-            require(words.size() == 2 || words.size() == 3);
-            require(words.size() < 3 || "zero".equals(words.get(2)) || "msgpack".equals(words.get(2)));
-            WireFormat format =
-                    words.size() == 3 && "msgpack".equals(words.get(2))
+            require(words.size() == ONE_ARGUMENT_WORD_COUNT || words.size() == TWO_ARGUMENT_WORD_COUNT);
+            require(words.size() < TWO_ARGUMENT_WORD_COUNT || "zero".equals(words.get(SECOND_ARGUMENT_INDEX)) || "msgpack".equals(words.get(SECOND_ARGUMENT_INDEX)));
+            WireFormat format = words.size() == TWO_ARGUMENT_WORD_COUNT && "msgpack".equals(words.get(SECOND_ARGUMENT_INDEX))
                             ? WireFormat.MESSAGE_PACK
                             : WireFormat.ZERO;
-            client.connect(ClientOptions.Builder.newInstance(words.get(1)).setWireFormat(format).build());
+            client.connect(ClientOptions.Builder.newInstance(words.get(FIRST_ARGUMENT_INDEX)).setWireFormat(format).build());
             return "Connecting";
         }
         if ("disconnect".equals(command)) {
@@ -190,33 +200,31 @@ public final class ToolCommands {
             return "Disconnected";
         }
         if ("login".equals(command)) {
-            require(words.size() == 2 || words.size() == 3);
-            return admitted(
-                    client.send(
-                            new DataMap().putString(words.size() == 3 ? words.get(2) : "name", words.get(1))));
+            require(words.size() == ONE_ARGUMENT_WORD_COUNT || words.size() == TWO_ARGUMENT_WORD_COUNT);
+            return admitted(client.send(new DataMap().putString(words.size() == TWO_ARGUMENT_WORD_COUNT ? words.get(SECOND_ARGUMENT_INDEX) : "name", words.get(FIRST_ARGUMENT_INDEX))));
         }
         if ("send".equals(command)) {
-            return admitted(client.send(fields(words, 1)));
+            return admitted(client.send(fields(words, FIRST_ARGUMENT_INDEX)));
         }
         if ("command".equals(command)) {
-            require(words.size() >= 2);
-            return admitted(client.sendCommand(Short.parseShort(words.get(1)), fields(words, 2)));
+            require(words.size() >= ONE_ARGUMENT_WORD_COUNT);
+            return admitted(client.sendCommand(Short.parseShort(words.get(FIRST_ARGUMENT_INDEX)), fields(words, SECOND_ARGUMENT_INDEX)));
         }
         if ("udp-open".equals(command)) {
-            require(words.size() == 3);
-            client.openUdp(words.get(1), Integer.parseInt(words.get(2)));
+            require(words.size() == TWO_ARGUMENT_WORD_COUNT);
+            client.openUdp(words.get(FIRST_ARGUMENT_INDEX), Integer.parseInt(words.get(SECOND_ARGUMENT_INDEX)));
             return "UDP opened";
         }
         if ("udp-register".equals(command)) {
-            return admitted(client.sendUdpRegistration(fields(words, 1)));
+            return admitted(client.sendUdpRegistration(fields(words, FIRST_ARGUMENT_INDEX)));
         }
         if ("udp-convey".equals(command)) {
-            require(words.size() == 2);
-            client.setUdpConvey(Integer.parseInt(words.get(1)));
+            require(words.size() == ONE_ARGUMENT_WORD_COUNT);
+            client.setUdpConvey(Integer.parseInt(words.get(FIRST_ARGUMENT_INDEX)));
             return "UDP convey selected";
         }
         if ("udp-send".equals(command)) {
-            return admitted(client.sendUdp(fields(words, 1)));
+            return admitted(client.sendUdp(fields(words, FIRST_ARGUMENT_INDEX)));
         }
         if ("udp-close".equals(command)) {
             client.closeUdp();
@@ -240,9 +248,8 @@ public final class ToolCommands {
                     + s.getEventOverflows();
         }
         if ("http".equals(command)) {
-            require(words.size() == 2);
-            HttpClient.Response response =
-                    HttpClient.request("GET", URI.create(words.get(1)), null, null, 5000, 65536);
+            require(words.size() == ONE_ARGUMENT_WORD_COUNT);
+            HttpClient.Response response = HttpClient.request("GET", URI.create(words.get(FIRST_ARGUMENT_INDEX)), null, null, ToolDefaults.HTTP_TIMEOUT_MILLIS, ToolDefaults.MAX_HTTP_RESPONSE_BYTES);
             return "HTTP " + response.getStatus() + " " + response.getBodyAsUtf8();
         }
         if ("clear".equals(command) || "quit".equals(command)) {

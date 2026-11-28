@@ -31,6 +31,9 @@ import java.util.Arrays;
  */
 public final class Launcher {
 
+    private static final int MODE_ARGUMENT_INDEX = 0;
+    private static final int ENTRY_POINT_ARGUMENT_START = MODE_ARGUMENT_INDEX + 1;
+
     private Launcher() {
     }
 
@@ -42,10 +45,10 @@ public final class Launcher {
      * @throws Exception if command arguments, protocol checks or the walkthrough fail
      */
     public static void main(String[] args) throws Exception {
-        if (args.length > 0 && "--console".equals(args[0])) {
-            ConsoleClient.main(Arrays.copyOfRange(args, 1, args.length));
-        } else if (args.length > 0 && "--showcase".equals(args[0])) {
-            ShowcaseClient.main(Arrays.copyOfRange(args, 1, args.length));
+        if (args.length > MODE_ARGUMENT_INDEX && "--console".equals(args[MODE_ARGUMENT_INDEX])) {
+            ConsoleClient.main(Arrays.copyOfRange(args, ENTRY_POINT_ARGUMENT_START, args.length));
+        } else if (args.length > MODE_ARGUMENT_INDEX && "--showcase".equals(args[MODE_ARGUMENT_INDEX])) {
+            ShowcaseClient.main(Arrays.copyOfRange(args, ENTRY_POINT_ARGUMENT_START, args.length));
         } else {
             DesktopClient.main(args);
         }

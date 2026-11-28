@@ -51,6 +51,15 @@ import java.util.concurrent.ThreadFactory;
  */
 public final class DesktopClient {
 
+    private static final int WINDOW_WIDTH_PIXELS = 1000;
+    private static final int WINDOW_HEIGHT_PIXELS = 720;
+    private static final int CONNECTION_GAP_PIXELS = 6;
+    private static final int OUTPUT_FONT_POINTS = 12;
+    private static final double STATISTICS_SPLIT_RATIO = 0.25;
+    private static final int MAX_COMMAND_HISTORY = 50;
+    private static final int REFRESH_INTERVAL_MILLIS = 50;
+    private static final int MAX_OUTPUT_CHARACTERS = 64 * 1024;
+
     private final TenioClient client = new TenioClient();
     private final ToolCommands commands = new ToolCommands(client);
     private final JFrame frame = new JFrame("TenIO Client SDK");
@@ -75,7 +84,7 @@ public final class DesktopClient {
     private final List<String> history = new ArrayList<>();
     private int position;
     private String draft = "";
-    private javax.swing.Timer timer;
+    private Timer timer;
 
     private DesktopClient() {
     }
@@ -87,24 +96,25 @@ public final class DesktopClient {
      * @param args command-line arguments described in the README; use an empty array for defaults
      */
     public static void main(String[] args) {
-        SwingUtilities.invokeLater(new Runnable() {
-                                       public void run() {
-                                           try {
-                                               UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
-                                           } catch (Exception ignored) {
-                                           }
-                                           new DesktopClient().open();
-                                       }
-                                   }
+        SwingUtilities.invokeLater(
+                new Runnable() {
+                    public void run() {
+                        try {
+                            UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
+                        } catch (Exception ignored) {
+                        }
+                        new DesktopClient().open();
+                    }
+                }
         );
     }
 
     private void open() {
         frame.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
-        frame.setSize(1000, 720);
+        frame.setSize(WINDOW_WIDTH_PIXELS, WINDOW_HEIGHT_PIXELS);
         frame.setLocationByPlatform(true);
-        JPanel connection = new JPanel(new BorderLayout(6, 6));
-        final JTextField address = new JTextField("tcp://localhost:8032");
+        JPanel connection = new JPanel(new BorderLayout(CONNECTION_GAP_PIXELS, CONNECTION_GAP_PIXELS));
+        final JTextField address = new JTextField(ToolDefaults.SERVER_ADDRESS);
         JPanel buttons = new JPanel();
         final JComboBox<String> format = new JComboBox<String>(new String[]{"zero", "msgpack"});
         JButton connect = new JButton("Connect"), disconnect = new JButton("Disconnect");
@@ -128,12 +138,12 @@ public final class DesktopClient {
         output.setEditable(false);
         output.setLineWrap(true);
         output.setWrapStyleWord(true);
-        output.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+        output.setFont(new Font(Font.MONOSPACED, Font.PLAIN, OUTPUT_FONT_POINTS));
         JSplitPane split = new JSplitPane(
                 JSplitPane.VERTICAL_SPLIT,
                 new JScrollPane(new JTable(statistics)),
                 new JScrollPane(output));
-        split.setResizeWeight(0.25);
+        split.setResizeWeight(STATISTICS_SPLIT_RATIO);
         JPanel command = new JPanel(new BorderLayout());
         command.add(new JLabel("help | stats | connect | login | command | udp-open | udp-register | udp-send | http | clear"), BorderLayout.NORTH);
         command.add(input, BorderLayout.CENTER);
@@ -152,7 +162,7 @@ public final class DesktopClient {
                         || lower.contains("password")
                         || lower.contains("secret"))) {
                     history.add(text);
-                    if (history.size() > 50) {
+                    if (history.size() > MAX_COMMAND_HISTORY) {
                         history.remove(0);
                     }
                 }
@@ -189,9 +199,9 @@ public final class DesktopClient {
                     }
             );
         }
-        timer = new Timer(50, new ActionListener() {
+        timer = new Timer(REFRESH_INTERVAL_MILLIS, new ActionListener() {
             public void actionPerformed(ActionEvent e) {
-                client.pollEvents(100);
+                client.pollEvents(ToolDefaults.EVENT_POLL_BATCH_SIZE);
                 ClientStatistics s = client.getStatistics();
                 statistics.setRowCount(0);
                 row("Connected", client.isConnected());
@@ -212,7 +222,7 @@ public final class DesktopClient {
         });
         append(ToolCommands.help());
         frame.setVisible(true);
-        split.setDividerLocation(0.25);
+        split.setDividerLocation(STATISTICS_SPLIT_RATIO);
         input.requestFocusInWindow();
     }
 
@@ -254,7 +264,7 @@ public final class DesktopClient {
 
     private void append(String text) {
         output.append(text + "\n");
-        int excess = output.getDocument().getLength() - 65536;
+        int excess = output.getDocument().getLength() - MAX_OUTPUT_CHARACTERS;
         if (excess > 0) {
             output.replaceRange("", 0, excess);
         }

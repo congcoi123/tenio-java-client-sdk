@@ -13,10 +13,11 @@ A standalone Java client for TenIO Core 1.1.0. The SDK runs on Java 7 and newer,
 Build the SDK with JDK 17 and Maven 3.9+. `--release 7` checks both Java syntax and standard-library API compatibility. Applications running the resulting JARs need Java 7+, not the build JDK. The separate server examples and compatibility-test module require Java 21. Switch JAVA_HOME when moving between the SDK build and server verification.
 
 ```sh
-mvn clean install
+mvn -f sdk/pom.xml -Dgpg.skip=true clean install
+mvn -f tools/pom.xml -Dgpg.skip=true clean install
 ```
 
-This runs tests and creates binary, source and JavaDoc JARs. JavaDocs use full doclint and fail the build on warnings. The SDK JAR bundles and relocates its Java 7-compatible MessagePack library. No extra runtime JAR
+This creates the SDK binary, source and JavaDoc JARs under `sdk/target/`. There is no root POM. `sdk/pom.xml` and `tools/pom.xml` are independent Maven projects. Build the SDK first because tools depend on it. Tools artifacts, including the executable `jar-with-dependencies`, are created under `tools/target/`. The SDK JAR bundles and relocates its Java 7-compatible MessagePack library. No extra runtime JAR
 is needed alongside `tenio-client-1.0.0.jar`. The source build resolves that library through Maven.
 
 After installing locally, add:
@@ -29,7 +30,14 @@ After installing locally, add:
 </dependency>
 ```
 
-These coordinates describe this new project; this package does not publish it to Maven Central.
+To publish using the same `central` credentials and GPG setup as TenIO Core, run with JDK 17:
+
+```sh
+mvn -f sdk/pom.xml clean deploy
+mvn -f tools/pom.xml clean deploy
+```
+
+Both artifacts publish self-contained POMs without a parent. In IntelliJ, link `sdk/pom.xml` and `tools/pom.xml` as Maven projects; remove the old root Maven project if it was previously linked.
 
 ## Shared Common data layer
 

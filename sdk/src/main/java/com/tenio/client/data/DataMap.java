@@ -40,7 +40,7 @@ import java.util.Set;
  */
 public final class DataMap {
 
-    private final Map<String, Object> values = new LinkedHashMap<String, Object>();
+    private final Map<String, Object> values = new LinkedHashMap<>();
 
     /**
      * Creates an empty typed payload map.

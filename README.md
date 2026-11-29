@@ -8,6 +8,22 @@ A standalone Java client for TenIO Core 1.1.0. The SDK runs on Java 7 and newer,
 | `tools` → `tenio-client-tools` | Console, native-style Swing window and executable example-14 walkthrough | Java 7+, SDK |
 | `compatibility-tests` | Core serializer interoperability and real server walkthroughs | Java 21 server; selectable client JVM |
 
+## TenIO repositories
+
+The SDK connects Java applications to TenIO servers. These repositories provide the framework, server modules, examples and a complete application using the SDK:
+
+| Repository | Purpose |
+| --- | --- |
+| [TenIO](https://github.com/congcoi123/tenio) | Main framework repository and entry point for the TenIO ecosystem. |
+| [TenIO Core](https://github.com/congcoi123/tenio-core) | Multiplayer server runtime: networking, players, rooms, events, client commands, scheduling and profiles. This SDK targets Core **1.1.0**. |
+| [TenIO Common](https://github.com/congcoi123/tenio-common) | Shared utilities and Zero/MessagePack data serialization. The SDK includes a Java 7 port of its data layer. |
+| [TenIO Engine](https://github.com/congcoi123/tenio-engine) | Game development utilities, including entity/component systems, state machines and steering behaviors. |
+| [TenIO Java Client SDK](https://github.com/congcoi123/tenio-java-client-sdk) | This repository: the standalone Java 7+ SDK and its console/Swing client tools. |
+| [TenIO Examples](https://github.com/congcoi123/tenio-examples) | Runnable server examples. Example 14 demonstrates SDK integration, commands, rooms, discovery, state and recovery. |
+| [TenIO Draw](https://github.com/tengames/tenio-draw) | Collaborative drawing application with a TenIO server, a LibGDX desktop client using the SDK, and a TeaVM browser client using the SDK Zero codec over WebSocket. |
+
+Server modules are separate from the client SDK; Java client applications do not need to depend on Core or Engine.
+
 ## Build and install
 
 Build the SDK with JDK 17 and Maven 3.9+. `--release 7` checks both Java syntax and standard-library API compatibility. Applications running the resulting JARs need Java 7+, not the build JDK. The separate server examples and compatibility-test module require Java 21. Switch JAVA_HOME when moving between the SDK build and server verification.

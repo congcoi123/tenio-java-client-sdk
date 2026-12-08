@@ -36,6 +36,9 @@ import java.util.Map;
 /**
  * This is an element object class holds data in a map. All message comes from other services will
  * be converted to this object. That helps normalize the way to communicate and be easy to use.
+ *
+ * <p>MessagePack does not retain an element type for an empty array. Typed array getters
+ * convert a decoded empty array to the requested empty Java array type.
  */
 public final class MsgPackMap extends HashMap<String, Object> implements DataCollection, Serializable {
 
@@ -163,7 +166,11 @@ public final class MsgPackMap extends HashMap<String, Object> implements DataCol
      * @return the value converted in <code>boolean[]</code> type fetched by its key in the map
      */
     public boolean[] getBooleanArray(String key) {
-        return (boolean[]) get(key);
+        Object value = get(key);
+        if (isEmptyArray(value)) {
+            return new boolean[0];
+        }
+        return (boolean[]) value;
     }
 
     /**
@@ -173,7 +180,10 @@ public final class MsgPackMap extends HashMap<String, Object> implements DataCol
      * @return the value converted in <code>byte[]</code> type fetched by its key in the map
      */
     public byte[] getByteArray(String key) {
-        java.lang.Object value = get(key);
+        Object value = get(key);
+        if (isEmptyArray(value)) {
+            return new byte[0];
+        }
         if (value instanceof byte[]) {
             byte[] bytes = (byte[]) value;
             return bytes;
@@ -196,7 +206,10 @@ public final class MsgPackMap extends HashMap<String, Object> implements DataCol
      * @return the value converted in <code>short[]</code> type fetched by its key in the map
      */
     public short[] getShortArray(String key) {
-        java.lang.Object value = get(key);
+        Object value = get(key);
+        if (isEmptyArray(value)) {
+            return new short[0];
+        }
         if (value instanceof int[]) {
             int[] integers = (int[]) value;
             short[] result = new short[integers.length];
@@ -215,7 +228,11 @@ public final class MsgPackMap extends HashMap<String, Object> implements DataCol
      * @return the value converted in <code>integer[]</code> type fetched by its key in the map
      */
     public int[] getIntegerArray(String key) {
-        return (int[]) get(key);
+        Object value = get(key);
+        if (isEmptyArray(value)) {
+            return new int[0];
+        }
+        return (int[]) value;
     }
 
     /**
@@ -225,7 +242,10 @@ public final class MsgPackMap extends HashMap<String, Object> implements DataCol
      * @return the value converted in <code>float[]</code> type fetched by its key in the map
      */
     public float[] getFloatArray(String key) {
-        java.lang.Object value = get(key);
+        Object value = get(key);
+        if (isEmptyArray(value)) {
+            return new float[0];
+        }
         if (value instanceof double[]) {
             double[] doubles = (double[]) value;
             float[] result = new float[doubles.length];
@@ -244,7 +264,10 @@ public final class MsgPackMap extends HashMap<String, Object> implements DataCol
      * @return the value converted in <code>long[]</code> type fetched by its key in the map
      */
     public long[] getLongArray(String key) {
-        java.lang.Object value = get(key);
+        Object value = get(key);
+        if (isEmptyArray(value)) {
+            return new long[0];
+        }
         if (value instanceof int[]) {
             int[] integers = (int[]) value;
             long[] result = new long[integers.length];
@@ -263,7 +286,10 @@ public final class MsgPackMap extends HashMap<String, Object> implements DataCol
      * @return the value converted in <code>double[]</code> type fetched by its key in the map
      */
     public double[] getDoubleArray(String key) {
-        java.lang.Object value = get(key);
+        Object value = get(key);
+        if (isEmptyArray(value)) {
+            return new double[0];
+        }
         if (value instanceof float[]) {
             float[] floats = (float[]) value;
             double[] result = new double[floats.length];
@@ -282,7 +308,11 @@ public final class MsgPackMap extends HashMap<String, Object> implements DataCol
      * @return the value converted in {@code String[]} type fetched by its key in the map
      */
     public String[] getStringArray(String key) {
-        return (String[]) get(key);
+        Object value = get(key);
+        if (isEmptyArray(value)) {
+            return new String[0];
+        }
+        return (String[]) value;
     }
 
     /**
@@ -527,5 +557,9 @@ public final class MsgPackMap extends HashMap<String, Object> implements DataCol
     @Override
     public DataType getType() {
         return DataType.MSG_PACK;
+    }
+
+    private static boolean isEmptyArray(Object value) {
+        return value != null && value.getClass() == Object[].class && ((Object[]) value).length == 0;
     }
 }

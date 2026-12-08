@@ -73,16 +73,19 @@ public final class MsgPackUtility {
      * @param map          application map
      * @param maximumBytes maximum encoded bytes
      * @return serialized payload
-     * @throws IllegalArgumentException if the output limit is exceeded
+     * @throws IllegalArgumentException if the output limit is not positive or is exceeded
      * @since 1.0.0
      */
     public static byte[] serialize(MsgPackMap map, final int maximumBytes) {
+        if (maximumBytes <= 0) {
+            throw new IllegalArgumentException("maximumBytes must be positive");
+        }
         final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         OutputStream bounded = new OutputStream() {
                     @Override
                     public void write(int value) throws IOException {
                         if (bytes.size() >= maximumBytes) {
-                            throw new IOException("MessagePack output limit exceeded");
+                            throw new IllegalArgumentException("MessagePack output limit exceeded");
                         }
                         bytes.write(value);
                     }
@@ -90,7 +93,7 @@ public final class MsgPackUtility {
                     @Override
                     public void write(byte[] value, int offset, int length) throws IOException {
                         if (length > maximumBytes - bytes.size()) {
-                            throw new IOException("MessagePack output limit exceeded");
+                            throw new IllegalArgumentException("MessagePack output limit exceeded");
                         }
                         bytes.write(value, offset, length);
                     }
@@ -162,7 +165,7 @@ class MsgPackConverter {
             checkCollectionSize(size);
             MsgPackMap msgPackMap = new MsgPackMap();
             for (int indexKey = 0; indexKey < size; indexKey++) {
-                String key = unpacker.unpackString();
+                String key = unpackBoundedKey(unpacker, binaries.length);
                 msgPackMap.put(key, decodeValue(unpackBoundedValue(unpacker, 1, binaries.length), 1));
             }
             if (unpacker.hasNext()) {
@@ -172,6 +175,13 @@ class MsgPackConverter {
         } catch (IOException exception) {
             throw new MsgPackOperationException(exception);
         }
+    }
+
+    private static String unpackBoundedKey(MessageUnpacker input, int inputBytes)
+        throws IOException {
+        int length = input.unpackRawStringHeader();
+        checkPayloadSize(length, inputBytes - input.getTotalReadBytes());
+        return ValueFactory.newString(input.readPayload(length), true).asString();
     }
 
     private static Value unpackBoundedValue(MessageUnpacker input, int depth, int inputBytes) throws IOException {
@@ -326,10 +336,10 @@ class MsgPackConverter {
                 return value.asBinaryValue().asByteArray();
 
             case ARRAY:
-                return decodeArray(value.asArrayValue(), depth + 1);
+                return decodeArray(value.asArrayValue(), depth);
 
             case MAP:
-                return decodeMap(value, depth + 1);
+                return decodeMap(value, depth);
 
             case EXTENSION:
                 throw new UnsupportedMsgPackDataTypeException();
@@ -359,6 +369,7 @@ class MsgPackConverter {
         if (array.size() == 0) {
             return new Object[0];
         }
+        checkDepth(depth + 1);
         ValueType firstType = array.get(0).getValueType();
         boolean homogeneous = true;
         for (int i = 1; i < array.size(); i++) {

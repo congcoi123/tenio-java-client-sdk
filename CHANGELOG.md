@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.0.1 — 2026-12-08
+
+### Serialization fixes
+
+- Reconcile the Java 7 data port with the supplied TenIO Common 1.1.0 source snapshot, preserving Zero type IDs, numeric widths and public method signatures.
+- Strengthen Zero validation for invalid collection roots/elements and encode string arrays incrementally within the payload bound; preserve explicit UTF-8 string and map-key encoding.
+- Count MessagePack nesting consistently in the encoder and decoder.
+- Normalize untyped decoded empty arrays in all native `MsgPackMap` typed-array getters.
+- Let all eight `DataMap` typed-array getters convert compatible received `DataArray` values, including empty arrays, while preserving `getArray()` and existing typed-array identity.
+- Preserve integral range checks and reject floating-point truncation during typed-array conversion.
+- Validate MessagePack map-key lengths before reading their content, and validate bounded serialization output limits explicitly.
+
+### Explicit SDK error handling
+
+- Surface packet, serializer and configured compression/encryption failures through `IOException` at codec/send boundaries, retaining the cause when wrapping a failure.
+- Keep synchronous send failures explicit to the caller; a `false` send result continues to mean queue rejection only.
+- Record standalone asynchronous UDP receive/decode/write failures in `getLastError()` and emit `ERROR` before `UDP_CLOSED`, carrying the original failure and transport reason.
+- Preserve stream failure reporting through `ERROR` and `DISCONNECTED`, connection failures through `CONNECT_FAILED`, and avoid a duplicate `ERROR` when stream failure also closes UDP.
+- Document direct native utility runtime exceptions and explicit synchronous/asynchronous application handling in the README and data-port guide.
+
+### Release and compatibility
+
+- Bump `tenio-client` and `tenio-client-tools` together to 1.0.1; the tools dependency follows the matching SDK version.
+- Update active Maven coordinates, artifact names and launch commands in the README.
+- Retain Java 7 source/API targeting and bundled MessagePack 0.8.24; build the SDK and tools with JDK 17.
+- Keep the paired older-client core's silent-discard policy separate from the SDK's explicit error contract. Core/Common corrections are applied in their respective source projects.
+
 ## 1.0.0
 
 - Reuse TenIO Common Zero/MessagePack data sources through a Java 7 port; remove independent SDK serializers.

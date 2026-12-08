@@ -151,7 +151,8 @@ public final class ClientEvent {
          */
         UDP_OPENED,
         /**
-         * The UDP socket closed independently or with its stream.
+         * The UDP socket closed independently or with its stream. An independent failure is
+         * reported first as ERROR with the same cause and reason.
          */
         UDP_CLOSED,
         /**

@@ -98,7 +98,8 @@ public final class PacketCodec {
 
     /**
      * Serializes one payload, encrypts then compresses when configured, and adds the TenIO header
-     * plus any TCP length prefix. Encoded sizes are checked before return.
+     * plus any TCP length prefix. Encoded sizes are checked before return. Transform failures are
+     * reported as IOException with their original cause.
      *
      * @param message decoded message or application message to encode
      * @param stream  true for TCP length-prefixed frames; false for UDP/WebSocket message payloads
@@ -106,16 +107,15 @@ public final class PacketCodec {
      * @throws IOException if encoding, protocol validation, size bounds or network I/O fails
      */
     public byte[] encode(Message message, boolean stream) throws IOException {
+        CodecSupport.require(message != null, "Message must not be null");
         byte[] data = codec(message.getWireFormat()).encode(message.getData());
         int flags = message.getWireFormat().getValue();
         if (encryptor != null) {
-            data = encryptor.encode(data, maximum);
-            check(data);
+            data = transform(encryptor, data, true, "encrypt");
             flags |= ENCRYPTED_FLAG;
         }
         if (compressor != null && compressionThreshold > 0 && data.length >= compressionThreshold) {
-            data = compressor.encode(data, maximum);
-            check(data);
+            data = transform(compressor, data, true, "compress");
             flags |= COMPRESSED_FLAG;
         }
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -147,6 +147,7 @@ public final class PacketCodec {
      * @throws IOException if encoding, protocol validation, size bounds or network I/O fails
      */
     public Message read(InputStream input) throws IOException {
+        CodecSupport.require(input != null, "Input stream must not be null");
         DataInputStream in = new DataInputStream(input);
         int header = in.read();
         if (header < 0) {
@@ -188,15 +189,24 @@ public final class PacketCodec {
         validateHeader(header);
         if ((header & COMPRESSED_FLAG) != 0) {
             CodecSupport.require(compressor != null, "Server compression requires a matching compressor");
-            data = compressor.decode(data, maximum);
-            check(data);
+            data = transform(compressor, data, false, "decompress");
         }
         if ((header & ENCRYPTED_FLAG) != 0) {
             CodecSupport.require(encryptor != null, "Server encryption requires a matching encryptor");
-            data = encryptor.decode(data, maximum);
-            check(data);
+            data = transform(encryptor, data, false, "decrypt");
         }
         return new Message(codec(WireFormat.getByValue(header & WIRE_FORMAT_MASK)).decode(data), WireFormat.getByValue(header & WIRE_FORMAT_MASK));
+    }
+
+    private byte[] transform(PayloadTransform transform, byte[] data, boolean encode,
+                             String operation) throws IOException {
+        try {
+            byte[] result = encode ? transform.encode(data, maximum) : transform.decode(data, maximum);
+            check(result);
+            return result;
+        } catch (IOException | RuntimeException failure) {
+            throw new IOException("Could not " + operation + " payload", failure);
+        }
     }
 
     private void check(byte[] bytes) throws IOException {

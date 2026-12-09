@@ -2,11 +2,12 @@
 
 A standalone Java client for TenIO Core 1.1.0. The SDK runs on Java 7 and newer, registers events explicitly, and lets the application choose the thread that receives callbacks. Use it in a console application, Swing tool, LibGDX game or another Java framework.
 
+The SDK and tools source version is **1.0.1**. This patch release aligns serialization with the supplied TenIO Common **1.1.0** sources and makes codec and transport failures explicit. See [the changelog](CHANGELOG.md) for the release details.
+
 | Module | Purpose | Runtime |
 | --- | --- | --- |
 | `sdk` → `tenio-client` | TCP, TLS, WebSocket, UDP, Zero/MessagePack, HTTP, state and recovery helpers | Java 7+, bundled MessagePack |
 | `tools` → `tenio-client-tools` | Console, native-style Swing window and executable example-14 walkthrough | Java 7+, SDK |
-| `compatibility-tests` | Core serializer interoperability and real server walkthroughs | Java 21 server; selectable client JVM |
 
 ## TenIO repositories
 
@@ -26,7 +27,7 @@ Server modules are separate from the client SDK; Java client applications do not
 
 ## Build and install
 
-Build the SDK with JDK 17 and Maven 3.9+. `--release 7` checks both Java syntax and standard-library API compatibility. Applications running the resulting JARs need Java 7+, not the build JDK. The separate server examples and compatibility-test module require Java 21. Switch JAVA_HOME when moving between the SDK build and server verification.
+Build the SDK with JDK 17 and Maven 3.9+. `--release 7` checks both Java syntax and standard-library API compatibility. Applications running the resulting JARs need Java 7+, not the build JDK. The separate server examples and external compatibility checks require Java 21. Verification sources are kept outside the delivered SDK and tools modules. Switch JAVA_HOME when moving between the SDK build and server verification.
 
 ```sh
 mvn -f sdk/pom.xml -Dgpg.skip=true clean install
@@ -34,7 +35,7 @@ mvn -f tools/pom.xml -Dgpg.skip=true clean install
 ```
 
 This creates the SDK binary, source and JavaDoc JARs under `sdk/target/`. There is no root POM. `sdk/pom.xml` and `tools/pom.xml` are independent Maven projects. Build the SDK first because tools depend on it. Tools artifacts, including the executable `jar-with-dependencies`, are created under `tools/target/`. The SDK JAR bundles and relocates its Java 7-compatible MessagePack library. No extra runtime JAR
-is needed alongside `tenio-client-1.0.0.jar`. The source build resolves that library through Maven.
+is needed alongside `tenio-client-1.0.1.jar`. The source build resolves that library through Maven.
 
 After installing locally, add:
 
@@ -42,7 +43,7 @@ After installing locally, add:
 <dependency>
   <groupId>io.github.congcoi123</groupId>
   <artifactId>tenio-client</artifactId>
-  <version>1.0.0</version>
+  <version>1.0.1</version>
 </dependency>
 ```
 
@@ -78,9 +79,15 @@ client.addEventListener(ClientEvent.Type.CONNECTED, new ClientListener() {
   public void onEvent(ClientEvent event) {
     try {
       // The example-14 server accepts this demonstration login field.
-      client.send(new DataMap().putString("name", "Alice"));
+      boolean queued = client.send(new DataMap().putString("name", "Alice"));
+      if (!queued) {
+        System.err.println("Login request was not queued; retry through the application flow.");
+      }
     } catch (IOException exception) {
-      exception.printStackTrace();
+      System.err.println("Login request could not be encoded: " + exception.getMessage());
+      exception.printStackTrace(System.err);
+    } catch (IllegalStateException exception) {
+      System.err.println("The connection is no longer available: " + exception.getMessage());
     }
   }
 });
@@ -93,13 +100,20 @@ Subscription messages = client.addEventListener(ClientEvent.Type.MESSAGE,
       }
     });
 
-client.addEventListener(ClientEvent.Type.ERROR, new ClientListener() {
+ClientListener failures = new ClientListener() {
   @Override
   public void onEvent(ClientEvent event) {
     // Decide whether to reconnect or show an error; there is no automatic retry.
-    System.err.println(event.getReason());
+    System.err.println(event.getType() + " on " + event.getTransport()
+        + ": " + event.getReason());
+    Throwable failure = event.getError();
+    if (failure != null) {
+      failure.printStackTrace(System.err);
+    }
   }
-});
+};
+client.addEventListener(ClientEvent.Type.ERROR, failures);
+client.addEventListener(ClientEvent.Type.CONNECT_FAILED, failures);
 
 client.connect(ClientOptions.Builder.newInstance("tcp://localhost:8032")
     .setWireFormat(WireFormat.ZERO)
@@ -117,6 +131,26 @@ Imports are in `com.tenio.client`, `com.tenio.client.data`, `com.tenio.client.co
 
 Callbacks run only inside `pollEvents`; keep them short. `disconnect()` closes the current connection and permits another `connect()`. `close()` permanently disposes the client. Neither method waits for a server acknowledgement. Workers are daemon threads; console applications must keep their own event loop alive.
 
+## Handle failures explicitly
+
+SDK failures are reported through the calling API or the application's event listeners. Register failure listeners before connecting and keep pumping events, including after a transport closes.
+
+| Failure or result | SDK contract | Application handling |
+| --- | --- | --- |
+| Serialization, packet validation or configured transform failure during `send`, `sendCommand` or a UDP send | Synchronous `IOException`; wrapped serializer/transform failures retain their cause | Catch the exception at the call site and decide whether to correct or discard the request. The SDK does not also queue the same synchronous failure as `ERROR`. |
+| Writer queue cannot admit the packet | Send returns `false`; the packet was not queued | Apply an explicit retry, replacement or discard policy. Rejection can result from capacity/byte limits or a queue closed by a concurrent disconnect. |
+| Send attempted without the required connection/UDP registration state | `IllegalStateException` | Correct the application's lifecycle or wait for the required state. |
+| Connection or stream handshake fails | `CONNECT_FAILED`, then `DISCONNECTED`, with the failure available through `getError()` | Handle the failed attempt and choose whether to reconnect. |
+| Asynchronous TCP/TLS or WebSocket read/write/codec failure | `ERROR`, then `DISCONNECTED` | Inspect the exception and update connection state. A read/codec failure uses reason `IO_ERROR`. |
+| Asynchronous UDP receive/decode/write failure while the stream remains open | `ERROR`, then `UDP_CLOSED`, with the same failure and reason | Inspect `getError()` on `ERROR`; use `UDP_CLOSED` to update UDP state. Read/decode and write failures use `UDP_READ_ERROR` and `UDP_WRITE_ERROR`. |
+| Direct native serializer or collection utility rejects invalid data | Its documented runtime exception | Handle that direct utility call explicitly, or use `ZeroCodec`, `MessagePackCodec` or `PacketCodec` for the checked codec boundary. |
+
+`getLastError()` retains the most recent asynchronous failure. A UDP shutdown caused by an already-reported stream failure does not generate another `ERROR` for that same failure. `UDP_CLOSED` remains a lifecycle event and may also occur during a normal close, so its `getError()` can be null. Keep error reporting in the failure handler to avoid displaying the same exception again in each lifecycle handler.
+
+If the bounded callback queue overflows, the SDK closes the affected connection and replaces queued events with `EVENT_OVERFLOW` diagnostics. That overflow policy supersedes the normal event sequences above.
+
+The older game client's embedded `core` has its own silent-discard policy. This SDK exposes errors explicitly so the application can decide how to respond.
+
 ## LibGDX integration
 
 Keep the SDK in the shared game module; the Swing tools are a separate optional artifact. Register listeners in `create()`, call `client.pollEvents(100)` from `render()`, and call `client.close()` from `dispose()`. This keeps Scene2D and game state changes on the render thread without an SDK dependency on LibGDX. If another thread owns event pumping, marshal game changes through the framework dispatcher yourself. Android/iOS packaging and TLS providers remain the responsibility of that platform's build; JVM compatibility tests do not replace device testing.
@@ -127,14 +161,26 @@ Keep the SDK in the shared game module; the Swing tools are a separate optional 
 DataMap request = new DataMap()
     .putString("text", "Hello TenIO")
     .putInteger("score", 42);
-boolean queued = client.sendCommand((short) 1, request);
+try {
+  boolean queued = client.sendCommand((short) 1, request);
+  if (!queued) {
+    System.err.println("Command was not queued; apply the application's retry policy.");
+  }
+} catch (IOException exception) {
+  System.err.println("Command could not be encoded: " + exception.getMessage());
+  exception.printStackTrace(System.err);
+} catch (IllegalStateException exception) {
+  System.err.println("Cannot send in the current connection state: " + exception.getMessage());
+}
 ```
 
-`queued` means admitted to the local writer queue. It is not a delivery acknowledgement. A false result means local backpressure; the application decides whether to retry, replace or discard the request.
+`queued` means admitted to the local writer queue. It is not a delivery acknowledgement. A false result means local queue rejection, including capacity limits or a queue closed by a concurrent disconnect; the application decides whether to retry, replace or discard the request.
 
 `sendCommand` copies the top-level fields and adds short `op`. This matches the example policy. A server using another `ClientCommandPolicy` should use `send()` with its own envelope. Command codes, login fields, heartbeat operations and recovery credentials belong to the application, not the transport protocol.
 
 `DataMap` and `DataArray` support null, booleans, byte/short/int/long, float/double, strings, nested maps/arrays and typed primitive/string arrays. Zero preserves explicit numeric widths; MessagePack may normalize integer widths. Integral getters check range and reject floating-point truncation. MessagePack requests require a map root to match Core. Collections are mutable and should not be changed concurrently with serialization. Treat received payloads as read-only when several listeners share them.
+
+Received non-binary MessagePack arrays are represented as `DataArray`. Typed getters such as `getIntegerArray()` also accept that representation and convert compatible elements, including empty arrays. `getArray()` continues returning the stored container. Direct typed Java arrays retain their existing identity and behavior.
 
 ## Default behavior and extension points
 
@@ -169,7 +215,7 @@ boolean queued = client.sendCommand((short) 1, request);
 
 ## Core 1.1.0 compatibility
 
-The SDK retains its independent `1.0.0` artifact version. Server-side compatibility checks use
+The SDK retains its independent `1.0.1` artifact version. Server integration examples target
 `tenio-core:1.1.0` and `tenio-examples:1.1.0`; applications do not depend on those server artifacts.
 Existing listener registration and event pumping remain explicit, with no annotation scanning.
 
@@ -213,10 +259,10 @@ The example uses GameBox's separate 5-second stream and 10-second UDP cadence wi
 
 ```sh
 # Native operating-system look and feel, statistics table, command input and output.
-java -jar tools/target/tenio-client-tools-1.0.0-jar-with-dependencies.jar
+java -jar tools/target/tenio-client-tools-1.0.1-jar-with-dependencies.jar
 
 # Console client; enter help for commands.
-java -jar tools/target/tenio-client-tools-1.0.0-jar-with-dependencies.jar --console
+java -jar tools/target/tenio-client-tools-1.0.1-jar-with-dependencies.jar --console
 ```
 
 The window supports Up/Down command recall and `clear`. Connection and HTTP actions run away from Swing's event thread. Diagnostic output is bounded; credential-bearing commands are excluded from window history. The generic tools do not assume an application's login/heartbeat schema.
@@ -247,9 +293,9 @@ java -Dlog4j.configurationFile=log4j2.sdk-showcase.xml -cp target/tenio-examples
 Run these commands from the examples directory. The dedicated INFO logger avoids dumping the demonstration's authentication payloads. Start the SDK walkthrough in another terminal; this client can run under Java 7:
 
 ```sh
-java -jar tools/target/tenio-client-tools-1.0.0-jar-with-dependencies.jar --showcase tcp://localhost:8032 http://localhost:9999/ping zero
-java -jar tools/target/tenio-client-tools-1.0.0-jar-with-dependencies.jar --showcase tcp://localhost:8032 http://localhost:9999/ping msgpack
-java -jar tools/target/tenio-client-tools-1.0.0-jar-with-dependencies.jar --showcase ws://localhost:8033/websocket http://localhost:9999/ping zero
+java -jar tools/target/tenio-client-tools-1.0.1-jar-with-dependencies.jar --showcase tcp://localhost:8032 http://localhost:9999/ping zero
+java -jar tools/target/tenio-client-tools-1.0.1-jar-with-dependencies.jar --showcase tcp://localhost:8032 http://localhost:9999/ping msgpack
+java -jar tools/target/tenio-client-tools-1.0.1-jar-with-dependencies.jar --showcase ws://localhost:8033/websocket http://localhost:9999/ping zero
 ```
 
 | Example capability | What the walkthrough checks |

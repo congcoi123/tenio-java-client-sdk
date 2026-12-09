@@ -43,7 +43,10 @@ import java.util.Iterator;
 import java.util.Set;
 
 /**
- * This class provides all necessary methods to work with the self-definition data elements.
+ * Encodes and decodes Zero collections using the TenIO Common wire format.
+ * Strings and map keys use UTF-8. Payloads are limited to 16 MiB, binary values to 8 MiB,
+ * and short-prefixed lengths to 32,767. The root collection has depth zero and permits
+ * at most 64 nested collection levels. Invalid payloads are rejected.
  */
 public final class ZeroUtility {
 
@@ -124,19 +127,18 @@ public final class ZeroUtility {
      *
      * @param binaries the stream of bytes
      * @return a new zero collection instance
+     * @throws IllegalArgumentException if the payload is null, malformed, oversized or has trailing bytes
      */
     public static DataCollection binariesToCollection(byte[] binaries) {
         validatePayload(binaries);
-        switch (ZeroType.getByValue(binaries[0])) {
-            case ZERO_MAP:
-                return binariesToMap(binaries);
-
-            case ZERO_ARRAY:
-                return binariesToArray(binaries);
-
-            default:
-                throw new UnsupportedOperationException(String.format("Unsupported value: %s", ZeroType.getByValue(binaries[0])));
+        ZeroType type = ZeroType.getByValue(binaries[0]);
+        if (type == ZeroType.ZERO_MAP) {
+            return binariesToMap(binaries);
         }
+        if (type == ZeroType.ZERO_ARRAY) {
+            return binariesToArray(binaries);
+        }
+        throw new IllegalArgumentException("Zero payload must contain a map or array");
     }
 
     /**
@@ -144,6 +146,7 @@ public final class ZeroUtility {
      *
      * @param binaries the stream of bytes
      * @return a new zero array instance
+     * @throws IllegalArgumentException if the payload is null, malformed, oversized or has trailing bytes
      */
     public static ZeroArray binariesToArray(byte[] binaries) {
         validatePayload(binaries);
@@ -164,6 +167,7 @@ public final class ZeroUtility {
      *
      * @param binaries the stream of bytes
      * @return a new zero map instance
+     * @throws IllegalArgumentException if the payload is null, malformed, oversized or has trailing bytes
      */
     public static ZeroMap binariesToMap(byte[] binaries) {
         validatePayload(binaries);
@@ -184,6 +188,7 @@ public final class ZeroUtility {
      *
      * @param map the map
      * @return the stream of bytes converted from the map
+     * @throws IllegalArgumentException if the map is null or violates a protocol limit
      */
     public static byte[] mapToBinaries(ZeroMap map) {
         if (map == null) {
@@ -205,6 +210,9 @@ public final class ZeroUtility {
         for (String key : keys) {
             ZeroElement zeroElement = map.getZeroElement(key);
             buffer = encodeZeroMapKey(buffer, key);
+            if (zeroElement == null) {
+                throw new IllegalArgumentException("Zero collection element must not be null");
+            }
             buffer = encodeElement(buffer, zeroElement.getType(), zeroElement.getData(), depth);
         }
 
@@ -216,6 +224,7 @@ public final class ZeroUtility {
      *
      * @param array the array
      * @return the stream of bytes converted from the array
+     * @throws IllegalArgumentException if the array is null or violates a protocol limit
      */
     public static byte[] arrayToBinaries(ZeroArray array) {
         if (array == null) {
@@ -235,6 +244,9 @@ public final class ZeroUtility {
 
         for (Iterator<ZeroElement> iterator = array.iterator(); iterator.hasNext(); ) {
             ZeroElement zeroElement = iterator.next();
+            if (zeroElement == null) {
+                throw new IllegalArgumentException("Zero collection element must not be null");
+            }
             buffer = encodeElement(buffer, zeroElement.getType(), zeroElement.getData(), depth);
         }
 
@@ -311,11 +323,11 @@ public final class ZeroUtility {
                 return decodeStringArray(buffer);
 
             case ZERO_ARRAY:
-                buffer.position(buffer.position() - 1);
+                buffer.position(buffer.position() - TYPE_TAG_BYTES);
                 return newZeroElement(ZeroType.ZERO_ARRAY, decodeZeroArray(buffer, depth + 1));
 
             case ZERO_MAP:
-                buffer.position(buffer.position() - 1);
+                buffer.position(buffer.position() - TYPE_TAG_BYTES);
                 return newZeroElement(ZeroType.ZERO_MAP, decodeZeroMap(buffer, depth + 1));
 
             default:
@@ -325,6 +337,9 @@ public final class ZeroUtility {
 
     @SuppressWarnings("unchecked")
     private static ByteBuffer encodeElement(ByteBuffer buffer, ZeroType type, Object data, int depth) {
+        if (type == null || (type != ZeroType.NULL && data == null)) {
+            throw new IllegalArgumentException("Zero element type and value must be valid");
+        }
         switch (type) {
             case NULL:
                 buffer = encodeNull(buffer);
@@ -600,7 +615,7 @@ public final class ZeroUtility {
             for (int i = 0; i < arraySize; ++i) {
                 ZeroElement zeroElement = decodeElement(buffer, depth);
                 if (zeroElement == null) {
-                    throw new IllegalStateException(String.format("Unable to not decode ZeroArray item at index: %d", i));
+                    throw new IllegalStateException(String.format("Unable to decode ZeroArray item at index: %d", i));
                 }
 
                 zeroArray.addZeroElement(zeroElement);
@@ -731,6 +746,7 @@ public final class ZeroUtility {
         if (data == null) {
             throw new IllegalArgumentException("String value must not be null");
         }
+        checkShortLength(data.length(), "string");
         byte[] stringBytes = data.getBytes(StandardCharsets.UTF_8);
         checkShortLength(stringBytes.length, "string");
         buffer = ensureCapacity(buffer, ENCODE_HEADER_STRING_BYTES + stringBytes.length);
@@ -831,28 +847,18 @@ public final class ZeroUtility {
 
     private static ByteBuffer encodeStringArray(ByteBuffer buffer, Collection<String> collection) {
         checkCollection(collection, "string array");
-        ArrayList<byte[]> encodedItems = new ArrayList<>(collection.size());
-        long totalStringsLengthInBytes = 0L;
+        buffer = ensureCapacity(buffer, ENCODE_HEADER_STRING_ARRAY_BYTES);
+        buffer.put((byte) ZeroType.STRING_ARRAY.getValue());
+        buffer.putShort((short) collection.size());
 
-        for (java.lang.String item : collection) {
+        for (String item : collection) {
             if (item == null) {
                 throw new IllegalArgumentException("String array items must not be null");
             }
-            byte[] stringInBinary = item.getBytes(StandardCharsets.UTF_8);
-            checkShortLength(stringInBinary.length, "string array item");
-            encodedItems.add(stringInBinary);
-            totalStringsLengthInBytes += STRING_LENGTH_BYTES + stringInBinary.length;
-        }
-
-        long totalBytes = ENCODE_HEADER_STRING_ARRAY_BYTES + totalStringsLengthInBytes;
-        if (totalBytes > MAX_MESSAGE_BYTES) {
-            throw new IllegalArgumentException("Encoded Zero payload exceeds maximum size");
-        }
-
-        buffer = ensureCapacity(buffer, (int) totalBytes);
-        buffer.put((byte) ZeroType.STRING_ARRAY.getValue());
-        buffer.putShort((short) encodedItems.size());
-        for (byte[] bytes : encodedItems) {
+            checkShortLength(item.length(), "string array item");
+            byte[] bytes = item.getBytes(StandardCharsets.UTF_8);
+            checkShortLength(bytes.length, "string array item");
+            buffer = ensureCapacity(buffer, STRING_LENGTH_BYTES + bytes.length);
             buffer.putShort((short) bytes.length);
             buffer.put(bytes);
         }
@@ -864,6 +870,7 @@ public final class ZeroUtility {
         if (key == null) {
             throw new IllegalArgumentException("Map key must not be null");
         }
+        checkShortLength(key.length(), "map key");
         byte[] keyBytes = key.getBytes(StandardCharsets.UTF_8);
         checkShortLength(keyBytes.length, "map key");
         buffer = ensureCapacity(buffer, STRING_LENGTH_BYTES + keyBytes.length);
@@ -874,7 +881,7 @@ public final class ZeroUtility {
 
     private static ByteBuffer ensureCapacity(ByteBuffer buffer, int additionalBytes) {
         long required = (long) buffer.position() + additionalBytes;
-        if (required > MAX_MESSAGE_BYTES) {
+        if (additionalBytes < 0 || required > MAX_MESSAGE_BYTES) {
             throw new IllegalArgumentException("Encoded Zero payload exceeds maximum size");
         }
         if (buffer.remaining() < additionalBytes) {

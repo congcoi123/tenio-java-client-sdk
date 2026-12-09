@@ -204,7 +204,8 @@ public final class TenioClient implements Closeable {
     }
 
     /**
-     * Returns the latest transport, callback, codec or keepalive failure without clearing it.
+     * Returns the latest asynchronous transport, callback, codec or keepalive failure without
+     * clearing it. Synchronous method failures are reported directly to their caller.
      *
      * @return the latest observed failure, or null if none has been recorded
      */
@@ -285,7 +286,8 @@ public final class TenioClient implements Closeable {
      * Serializes the application payload on the calling thread and offers its detached bytes to the
      * bounded stream writer. It never waits for server acknowledgement. An inactive client throws
      * IllegalStateException; false means local queue rejection and permits application-controlled
-     * retry.
+     * retry. Serialization failures are thrown to the caller as IOException and are not also
+     * enqueued as ERROR events.
      *
      * @param data SDK map/array or a ported Common container matching the wire format
      * @return true if queued locally; false if the bounded writer rejected the packet
@@ -301,7 +303,8 @@ public final class TenioClient implements Closeable {
      * Serializes the application payload on the calling thread and offers its detached bytes to the
      * bounded stream writer. It never waits for server acknowledgement. An inactive client throws
      * IllegalStateException; false means local queue rejection and permits application-controlled
-     * retry.
+     * retry. Serialization failures are thrown to the caller as IOException and are not also
+     * enqueued as ERROR events.
      *
      * @param data   SDK map/array or a ported Common container matching the wire format
      * @param format wire serialization format used for this message
@@ -314,12 +317,21 @@ public final class TenioClient implements Closeable {
     }
 
     private boolean enqueue(Connection c, Object data, WireFormat format) throws IOException {
-        byte[] bytes = c.options.codec.encode(new Message(data, format), !c.webSocket);
+        byte[] bytes = encodeMessage(c, data, format, !c.webSocket);
         boolean accepted = c.writes.offer(bytes);
         if (!accepted) {
             rejected.incrementAndGet();
         }
         return accepted;
+    }
+
+    private byte[] encodeMessage(Connection connection, Object data, WireFormat format,
+                                 boolean stream) throws IOException {
+        try {
+            return connection.options.codec.encode(new Message(data, format), stream);
+        } catch (RuntimeException failure) {
+            throw new IOException("Invalid outgoing message", failure);
+        }
     }
 
     /**
@@ -427,6 +439,9 @@ public final class TenioClient implements Closeable {
      * @throws IllegalStateException if the required connection/registration state is unavailable
      */
     public boolean sendCommand(short code, DataMap data) throws IOException {
+        if (data == null) {
+            throw new IOException("Command data must not be null");
+        }
         DataMap envelope = new DataMap();
         for (String key : data.getKeys()) {
             envelope.put(key, data.get(key));
@@ -545,7 +560,7 @@ public final class TenioClient implements Closeable {
     }
 
     private boolean enqueueUdp(Connection c, Udp u, Object envelope) throws IOException {
-        byte[] bytes = c.options.codec.encode(new Message(envelope, c.options.format), false);
+        byte[] bytes = encodeMessage(c, envelope, c.options.format, false);
         if (bytes.length > ProtocolConstants.MAX_UDP_DATAGRAM_BYTES) {
             throw new IOException("UDP datagram exceeds " + ProtocolConstants.MAX_UDP_DATAGRAM_BYTES + " bytes");
         }
@@ -770,6 +785,10 @@ public final class TenioClient implements Closeable {
                 u.keepAlive.close();
             }
             c.udp = null;
+            if (failure != null && !c.closed) {
+                lastError = failure;
+                postLocked(c, new ClientEvent(ClientEvent.Type.ERROR, ClientEvent.Transport.UDP, c.id, null, failure, reason));
+            }
             postLocked(c, new ClientEvent(ClientEvent.Type.UDP_CLOSED, ClientEvent.Transport.UDP, c.id, null, failure, reason));
         }
         u.socket.close();

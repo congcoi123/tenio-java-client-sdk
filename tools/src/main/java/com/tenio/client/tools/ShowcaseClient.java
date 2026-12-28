@@ -104,21 +104,26 @@ public final class ShowcaseClient {
     /**
      * Runs the finite example-14 walkthrough using public SDK methods and manually registered
      * listeners. It checks rooms, chat, limits, state revisions, delivery, recovery, HTTP and
-     * TCP-associated UDP.
+     * Stream-associated UDP, fresh registration after recovery, and the absence of a UDP
+     * companion on WebSocket.
      *
      * @param address endpoint URI using tcp, tls, ws or wss; credentials in the URI are rejected
      * @param http    complete HTTP ping endpoint for the example-14 server
      * @param format  wire serialization format used for this message
-     * @param udp     whether to exercise UDP for a TCP main connection
+     * @param udp     whether to require and exercise UDP for a TCP/TLS main connection
      * @throws Exception if command arguments, protocol checks or the walkthrough fail
      */
     public static void run(String address, String http, WireFormat format, boolean udp) throws Exception {
-        udp = udp && !URI.create(address).getScheme().startsWith("ws");
+        boolean webSocket = URI.create(address).getScheme().startsWith("ws");
+        udp = udp && !webSocket;
         String name = "sdk-" + Long.toHexString(System.nanoTime());
         Peer first = new Peer(address, format), second = new Peer(address, format);
         try {
             DataMap welcome = first.login(name);
-            DataMap other = second.login(name + "-peer");
+            second.login(name + "-peer");
+            if (webSocket) {
+                require(welcome.getInteger("udp-port") == 0, "WebSocket unexpectedly offers a UDP companion");
+            }
             RecoveryState recovery = new RecoveryState(name, welcome.getString("resume-token"));
             String previousToken = welcome.getString("resume-token");
             first.command(COMMAND_CREATE_ROOM, new DataMap().putString("name", name + " room"));
@@ -164,7 +169,7 @@ public final class ShowcaseClient {
             first.await("effect");
             first.command(COMMAND_ECHO, new DataMap().putString("text", "TCP/WS echo"));
             require("TCP/WS echo".equals(first.await("echo").getString("text")), "Stream echo failed");
-            if (URI.create(address).getScheme().startsWith("ws")) {
+            if (webSocket) {
                 first.command(COMMAND_ECHO, new DataMap().putString("text", "Fragmented WS echo")
                         .putByteArray("padding", new byte[FRAGMENTED_WS_PAYLOAD_BYTES]));
                 require("Fragmented WS echo".equals(first.await("echo").getString("text")),
@@ -196,6 +201,7 @@ public final class ShowcaseClient {
             require(tick > 0, "Scheduled job did not run");
             first.client.disconnect();
             first.awaitDisconnected();
+            require(first.client.getUdpId() == 0, "Disconnected connection retained its UDP association");
             first.connect();
             first.client.send(recovery.createRequest(
                     new RecoveryState.Protocol() {
@@ -226,6 +232,8 @@ public final class ShowcaseClient {
             );
             if (udp) {
                 first.openUdp(resumed, name);
+            } else if (webSocket) {
+                require(resumed.getInteger("udp-port") == 0, "Recovered WebSocket unexpectedly offers a UDP companion");
             }
             second.command(COMMAND_LEAVE_ROOM, new DataMap());
             second.await("left");
@@ -355,10 +363,12 @@ public final class ShowcaseClient {
         }
 
         void openUdp(DataMap welcome, String identity) throws Exception {
-            client.openUdp(URI.create(address).getHost(), welcome.getInteger("udp-port"));
-            client.sendUdpRegistration(new DataMap()
+            int port = welcome.getInteger("udp-port");
+            require(port > 0, "Current Stream listener did not offer a UDP companion");
+            client.openUdp(URI.create(address).getHost(), port);
+            require(client.sendUdpRegistration(new DataMap()
                     .putString("identity", identity)
-                    .putString("udp-token", welcome.getString("udp-token")));
+                    .putString("udp-token", welcome.getString("udp-token"))), "UDP registration queue full");
             client.setUdpConvey(await("udp-ready").getInteger("convey"));
             client.startUdpKeepAlive(
                     UDP_KEEPALIVE_INTERVAL_MILLIS,

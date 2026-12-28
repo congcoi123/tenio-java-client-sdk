@@ -335,9 +335,9 @@ public final class TenioClient implements Closeable {
     }
 
     /**
-     * Starts one connection-owned application heartbeat after authentication. The first attempt waits
+     * Starts one connection-owned application heartbeat over TCP/TLS or WS/WSS after authentication. The first attempt waits
      * one interval; repeated starts retain the original factory and interval. Null payloads skip an
-     * attempt. Factory failure closes that stream; replacement/disposal cancels the worker and
+     * attempt. Factory failure closes that reliable connection; replacement/disposal cancels the worker and
      * prevents late payloads reaching a new connection.
      *
      * @param intervalMillis positive delay between attempts, in milliseconds
@@ -378,7 +378,7 @@ public final class TenioClient implements Closeable {
      * Starts connection-owned UDP NAT maintenance after registration, with an immediate first
      * attempt. It uses the default core u/d wrapper. Null payloads skip attempts; factory failures
      * are reported without closing TCP or cancelling future attempts. Closing/replacing UDP cancels
-     * the task. UDP traffic never substitutes for a TCP application heartbeat.
+     * the task. UDP traffic never substitutes for a reliable application heartbeat.
      *
      * @param intervalMillis positive delay between attempts, in milliseconds
      * @param payload        fast, thread-safe application payload factory; null results skip one attempt
@@ -451,10 +451,12 @@ public final class TenioClient implements Closeable {
     }
 
     /**
-     * Opens a connected, peer-filtered UDP socket alongside a TCP/TLS session. Current TenIO Core
-     * rejects UDP registration for WebSocket sessions. Host resolution and socket creation occur on
-     * the caller; packet reads and writes use independent daemon workers. Application registration
-     * must complete before sendUdp.
+     * Opens a connected, peer-filtered UDP socket alongside a TCP/TLS connection. The server must
+     * offer a Datagram listener associated with the current Stream listener; WebSocket connections
+     * do not support this UDP association. Use the port supplied by the application for the current
+     * connection. Host resolution and socket creation occur on the caller; packet reads and writes
+     * use independent daemon workers. Fresh application registration must complete before sendUdp,
+     * including after recovery on a replacement connection.
      *
      * @param host UDP peer host name or address; resolution occurs on the calling thread
      * @param port UDP peer port in the range 1 through 65535

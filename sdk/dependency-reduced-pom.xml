@@ -4,7 +4,7 @@
   <groupId>io.github.congcoi123</groupId>
   <artifactId>tenio-client</artifactId>
   <name>${project.groupId}:${project.artifactId}</name>
-  <version>1.0.0</version>
+  <version>1.0.1</version>
   <description>Standalone Java client SDK for TenIO multiplayer game servers.
         Supports Java 7 and newer with TCP, UDP, WebSocket and HTTP transports.</description>
   <url>https://github.com/congcoi123/tenio-java-client-sdk</url>

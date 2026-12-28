@@ -1,8 +1,8 @@
 # TenIO Java Client SDK
 
-A standalone Java client for TenIO Core 1.1.0. The SDK runs on Java 7 and newer, registers events explicitly, and lets the application choose the thread that receives callbacks. Use it in a console application, Swing tool, LibGDX game or another Java framework.
+A standalone Java client for TenIO Core. The SDK runs on Java 7 and newer, registers events explicitly, and lets the application choose the thread that receives callbacks. Use it in a console application, Swing tool, LibGDX game or another Java framework.
 
-The SDK and tools source version is **1.0.1**. This patch release aligns serialization with the supplied TenIO Common **1.1.0** sources and makes codec and transport failures explicit. See [the changelog](CHANGELOG.md) for the release details.
+The SDK and tools source version is **1.0.1**, independent of the server version. The SDK includes a Java 7-compatible Common data port and exposes explicit codec and transport failures. See [the changelog](CHANGELOG.md) for release history.
 
 | Module | Purpose | Runtime |
 | --- | --- | --- |
@@ -16,7 +16,7 @@ The SDK connects Java applications to TenIO servers. These repositories provide 
 | Repository | Purpose |
 | --- | --- |
 | [TenIO](https://github.com/congcoi123/tenio) | Main framework repository and entry point for the TenIO ecosystem. |
-| [TenIO Core](https://github.com/congcoi123/tenio-core) | Multiplayer server runtime: networking, players, rooms, events, client commands, scheduling and profiles. This SDK targets Core **1.1.0**. |
+| [TenIO Core](https://github.com/congcoi123/tenio-core) | Multiplayer server runtime: networking, players, rooms, events, client commands, scheduling and profiles. The current server integration targets Core **2.0.0**. |
 | [TenIO Common](https://github.com/congcoi123/tenio-common) | Shared utilities and Zero/MessagePack data serialization. The SDK includes a Java 7 port of its data layer. |
 | [TenIO Engine](https://github.com/congcoi123/tenio-engine) | Game development utilities, including entity/component systems, state machines and steering behaviors. |
 | [TenIO Java Client SDK](https://github.com/congcoi123/tenio-java-client-sdk) | This repository: the standalone Java 7+ SDK and its console/Swing client tools. |
@@ -27,7 +27,7 @@ Server modules are separate from the client SDK; Java client applications do not
 
 ## Build and install
 
-Build the SDK with JDK 17 and Maven 3.9+. `--release 7` checks both Java syntax and standard-library API compatibility. Applications running the resulting JARs need Java 7+, not the build JDK. The separate server examples and external compatibility checks require Java 21. Verification sources are kept outside the delivered SDK and tools modules. Switch JAVA_HOME when moving between the SDK build and server verification.
+Build the SDK with JDK 17 and Maven 3.9+. `--release 7` checks both Java syntax and standard-library API compatibility. Applications running the resulting JARs need Java 7+, not the build JDK. The separate server examples and external compatibility checks require Java 21. The compatibility walkthrough runs against the packaged server example and the standalone SDK tools JAR. Switch JAVA_HOME when moving between the SDK build and server verification.
 
 ```sh
 mvn -f sdk/pom.xml -Dgpg.skip=true clean install
@@ -65,7 +65,7 @@ roots can be sent directly. Events are still registered manually.
 
 See the [Common data port guide](docs/common-data-port.md) for native-container examples, package
 mapping, source provenance, bounds and Java 7 adaptations. Third-party licensing is described in
-[notices](THIRD-PARTY-NOTICES.md).
+[notices](sdk/src/main/resources/META-INF/NOTICE).
 
 ## Connect and register events
 
@@ -149,8 +149,6 @@ SDK failures are reported through the calling API or the application's event lis
 
 If the bounded callback queue overflows, the SDK closes the affected connection and replaces queued events with `EVENT_OVERFLOW` diagnostics. That overflow policy supersedes the normal event sequences above.
 
-The older game client's embedded `core` has its own silent-discard policy. This SDK exposes errors explicitly so the application can decide how to respond.
-
 ## LibGDX integration
 
 Keep the SDK in the shared game module; the Swing tools are a separate optional artifact. Register listeners in `create()`, call `client.pollEvents(100)` from `render()`, and call `client.close()` from `dispose()`. This keeps Scene2D and game state changes on the render thread without an SDK dependency on LibGDX. If another thread owns event pumping, marshal game changes through the framework dispatcher yourself. Android/iOS packaging and TLS providers remain the responsibility of that platform's build; JVM compatibility tests do not replace device testing.
@@ -187,7 +185,7 @@ Received non-binary MessagePack arrays are represented as `DataArray`. Typed get
 | API / behavior | Default | How to change it |
 | --- | --- | --- |
 | `ClientOptions.Builder` | Zero format | `setWireFormat(WireFormat.MESSAGE_PACK)` |
-| Stream endpoint | Explicit URI | `tcp://host:port`, `tls://host:port`, `ws://host/path`, `wss://host/path` |
+| Reliable endpoint | Explicit URI | `tcp://host:port`, `tls://host:port`, `ws://host/path`, `wss://host/path` |
 | TCP/TLS port | Required | Supply the port in the URI |
 | WS/WSS port | 80/443 | Supply a different URI port |
 | Connect and handshake timeout | 5,000 ms | `setConnectTimeoutMillis()`; OS DNS and socket writes have separate lifecycle behavior |
@@ -199,11 +197,11 @@ Received non-binary MessagePack arrays are represented as `DataArray`. Typed get
 | Subscription | Explicit registration; duplicate listener registration is idempotent | `Subscription.remove()` or `removeEventListener()` |
 | Listener failure | Isolated; retained by `getLastError()` and queued once as `ERROR` | Handle diagnostics and keep callbacks short |
 | Login, room, chat and application command schema | No automatic requests | Application-owned messages and command handlers |
-| Stream heartbeat | Disabled | `startHeartbeat(intervalMillis, payloadFactory)` after login |
+| Reliable connection heartbeat | Disabled | `startHeartbeat(intervalMillis, payloadFactory)` after login |
 | UDP NAT keepalive | Disabled | `startUdpKeepAlive(intervalMillis, payloadFactory)` after registration |
 | UDP registration | Default Core `d` body; subsequent packets contain integer `u` plus `d` | `sendUdpRaw()` for an application-specific datagram policy |
 | UDP delivery | Unreliable, unordered, peer-filtered socket | Add application sequence/acknowledgement logic where required |
-| UDP with WebSocket | Rejected: current Core associates UDP with TCP/TLS sessions | Use TCP/TLS for a UDP-capable player session |
+| UDP with WebSocket | Rejected: the current UDP provider requires an eligible Stream listener | Use TCP/TLS with a configured Datagram companion |
 | Compression | No automatic outgoing compression | `setCompression(new ZlibCompression(), thresholdBytes)` matching the server; threshold 0 disables outgoing compression |
 | Packet encryption | No built-in algorithm or keys | `setEncryption(PayloadTransform)` matching the server |
 | TLS/WSS | Platform trust store, hostname checks, TLS 1.2+ | `setSslSocketFactory()` with the intended trust store |
@@ -213,26 +211,26 @@ Received non-binary MessagePack arrays are represented as `DataArray`. Typed get
 | Recovery | In-memory credentials and applied cursor; no automatic login/replay/persistence | Application adapter through `RecoveryState.Protocol` |
 | Debug formatting | Credential-like fields redacted; strings, depth and output bounded | `DebugText.format()`; custom displays must preserve credential privacy |
 
-## Core 1.1.0 compatibility
+## Server compatibility
 
 The SDK retains its independent `1.0.1` artifact version. Server integration examples target
-`tenio-core:1.1.0` and `tenio-examples:1.1.0`; applications do not depend on those server artifacts.
-Existing listener registration and event pumping remain explicit, with no annotation scanning.
+`tenio-runtime:2.0.0` and `tenio-examples:2.0.0`; client applications do not depend on those server artifacts.
+Existing listener registration and event pumping remain explicit, with no annotation scanning. The SDK selects the configured server endpoint by URI, not by server-side listener name. A player has one primary reliable connection (TCP/TLS or WS/WSS); a UDP association is available only if the current Stream listener is configured as a dependency of the Datagram listener. The example uses named listeners `game` (TCP 8032), `motion` (UDP 20004, depends on `game`) and `web` (WebSocket 8033). The application advertises the eligible companion port rather than assuming a global UDP port.
 
 | Core rule | Client behavior |
 | --- | --- |
 | Automatic commands require an application `ClientCommandPolicy` | Send the envelope expected by that policy. Example 14 uses a short `op` field; the SDK does not reserve application command fields. |
 | WebSocket frames are limited to 64 KiB and messages to 1 MiB | The SDK splits outgoing binary messages into masked binary/continuation frames. The message bound includes the TenIO header; increasing the local packet option does not raise Core's limit. |
-| UDP may be rejected at 75% outbound occupancy | UDP responses can be lost under congestion. Use application sequence/retry logic or TCP when appropriate. |
-| Delivery modes control server queue admission, replacement and expiry | No extra SDK wire field or end-to-end acknowledgement is implied. The showcase exercises the three modes. |
-| Main-connection keepalive uses reliable reads | Configure TCP heartbeats independently of UDP NAT keepalives. Neither timer starts until requested by the application. |
+| The default Datagram policy rejects at 90% packet occupancy or a hard packet/byte limit | UDP responses can be lost under congestion. Use application sequence/retry logic or TCP when appropriate. |
+| Delivery modes control queued replacement and expiry without overriding admission or reordering packets | No extra SDK wire field or end-to-end acknowledgement is implied. The showcase exercises the three modes. |
+| Optional primary-connection receive timeout uses reliable application messages | Configure a heartbeat over the current TCP/TLS or WS/WSS connection independently of UDP NAT maintenance. Provider control frames, UDP activity and server writes are not substitutes. Neither timer starts until requested by the application. |
 | Recovery, directory and state payloads are application-defined | Example 14 supplies adapters and serialization; the SDK does not assume a universal server application protocol. |
 
-## TCP heartbeat and UDP keepalive
+## Reliable connection heartbeat and UDP keepalive
 
-These are independent clocks. A TCP heartbeat keeps the primary reliable connection active; UDP keepalive refreshes the NAT mapping. UDP traffic and server writes do not refresh the Core primary TCP read deadline.
+These are independent clocks. An application heartbeat over TCP/TLS or WS/WSS keeps the primary reliable connection active when the server enables the receive timeout; UDP keepalive refreshes the NAT mapping. UDP traffic, WebSocket control frames and server writes do not refresh the primary application-receive deadline.
 
-Start stream heartbeats **after successful application login**, and UDP keepalive **after authenticated registration**:
+Start reliable connection heartbeats **after successful application login**, and UDP keepalive **after authenticated registration**:
 
 ```java
 client.startHeartbeat(5000, new KeepAlivePayload() {
@@ -251,9 +249,9 @@ client.startUdpKeepAlive(10000, new KeepAlivePayload() {
 });
 ```
 
-Operation 12 is specific to example 14. The SDK never assumes a server heartbeat opcode. Factories run on daemon scheduler threads and must be fast and thread-safe. A null result skips one attempt. Stream attempts start after one interval; UDP attempts start immediately. Closing/replacing a connection cancels its tasks, and late factory results cannot be sent into a replacement connection. A stream factory failure closes that stream; a UDP factory failure reports an error and allows later UDP attempts. Restart stream heartbeat after successful recovery and re-register UDP with its fresh token/convey ID.
+Operation 12 is specific to example 14. The SDK never assumes a server heartbeat opcode. Factories run on daemon scheduler threads and must be fast and thread-safe. A null result skips one attempt. Stream attempts start after one interval; UDP attempts start immediately. Closing/replacing a connection cancels its tasks, and late factory results cannot be sent into a replacement connection. A reliable connection heartbeat factory failure closes that connection; a UDP factory failure reports an error and allows later UDP attempts. Restart the reliable connection heartbeat after successful recovery. The server may configure a new listener without a UDP companion. Obtain the UDP port from the application response for the recovered connection, then register with its fresh token/convey ID if offered. The previous UDP association cannot be reused.
 
-The example uses GameBox's separate 5-second stream and 10-second UDP cadence with a 30-second server primary-read timeout. The core scan is scheduler-owned, not implemented by an SDK server-side executor.
+The example uses separate 5-second reliable and 10-second UDP heartbeats with a 30-second server-side primary-connection receive timeout. The server controls the timeout independently of the SDK.
 
 ## Test clients
 
@@ -283,25 +281,33 @@ Typed fields use `key:type=value`; supported types are `string`, `boolean`, `byt
 
 ## Example 14: one end-to-end application
 
-Apply the accompanying changed files to the updated `tenio-examples` repository. Install TenIO Core 1.1.0 locally, then build the examples with Java 21:
+Build the SDK and tools as above. Use the same isolated Maven repository for the Core reactor and its consumers when verifying local candidate artifacts. Follow the [examples build instructions](https://github.com/congcoi123/tenio-examples) to package the examples with Java 21 against those artifacts. From the examples directory:
 
 ```sh
-mvn clean install
-java -Dlog4j.configurationFile=log4j2.sdk-showcase.xml -cp target/tenio-examples-1.1.0-jar-with-dependencies.jar com.tenio.examples.example14.TestServerSdkShowcase configuration.example14.xml
+java -Dlog4j.configurationFile=log4j2.sdk-showcase.xml -cp target/tenio-examples-2.0.0-jar-with-dependencies.jar com.tenio.examples.example14.TestServerSdkShowcase configuration.example14.xml
 ```
 
-Run these commands from the examples directory. The dedicated INFO logger avoids dumping the demonstration's authentication payloads. Start the SDK walkthrough in another terminal; this client can run under Java 7:
+The dedicated INFO logger avoids dumping the demonstration's authentication payloads. Start the SDK walkthrough from this SDK repository in another terminal; this client can run under Java 7:
 
 ```sh
 java -jar tools/target/tenio-client-tools-1.0.1-jar-with-dependencies.jar --showcase tcp://localhost:8032 http://localhost:9999/ping zero
 java -jar tools/target/tenio-client-tools-1.0.1-jar-with-dependencies.jar --showcase tcp://localhost:8032 http://localhost:9999/ping msgpack
 java -jar tools/target/tenio-client-tools-1.0.1-jar-with-dependencies.jar --showcase ws://localhost:8033/websocket http://localhost:9999/ping zero
+java -jar tools/target/tenio-client-tools-1.0.1-jar-with-dependencies.jar --showcase ws://localhost:8033/websocket http://localhost:9999/ping msgpack
 ```
+
+Run the complete matrix from this SDK repository after starting the packaged Example 14 server:
+
+```sh
+python verification/check-showcase.py
+```
+
+The verification checks every packaged class for Java 7-compatible bytecode, confirms that the tools bundle the exact SDK class contents without server classes, then executes all four reliable transport / serialization combinations and checks their exit status. Use `--artifact-only` for the offline artifact checks, `--java` to select the client JVM, or `--tcp`, `--websocket` and `--http` for alternative fixture endpoints.
 
 | Example capability | What the walkthrough checks |
 | --- | --- |
 | Explicit events and login | Two independently registered SDK clients connect and log in |
-| Client commands and execution | Application policy, named commands, session/room/inline/concurrent handlers |
+| Client commands and execution | Application policy, named commands, player/room/inline/concurrent handlers |
 | Rooms and channels | Create/join/leave, room chat and channel chat |
 | Command protection | Burst rejection and accepted/rejected counters |
 | Discovery | Bounded public room directory and short-lived subscription lifecycle |

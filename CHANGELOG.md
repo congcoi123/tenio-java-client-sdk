@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Align the server compatibility guide and executable Example 14 verification matrix with TenIO Core 2.0.0, including named listeners, authenticated UDP association, recovery, reliable connection heartbeat and outbound backpressure. The showcase verifies Datagram eligibility on its named listeners and fresh association after recovery. The SDK retains its independent artifact version and standalone Java 7+ API.
+
 ## 1.0.1 — 2026-12-08
 
 ### Serialization fixes

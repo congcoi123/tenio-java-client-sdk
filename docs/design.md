@@ -16,12 +16,16 @@ TCP uses the Core header plus unsigned-short or integer length prefix. UDP and W
 
 Transforms are selected explicitly to match the application server. Packet encryption is applied before compression, then reversed during decoding. TLS remains independent and uses hostname verification. WS/WSS validate the RFC 6455 upgrade, mask client frames, fragment outgoing messages at 64 KiB, reassemble bounded server binary fragments and handle control frames. No WebSocket extensions are negotiated.
 
+## Named listeners and recovery
+
+Server listeners are configured independently of the SDK: Stream carries ordered TCP/TLS bytes, Message carries discrete WS/WSS messages, and Datagram carries unreliable UDP packets. The client selects an endpoint URI; policy and listener names stay server-side. The current player has one primary reliable connection, potentially accompanied by a Datagram association linked to an eligible Stream listener. The application supplies the companion port and authentication material. On recovery, a replacement reliable connection owns a new generation and any prior UDP registration is invalid; repeat registration only when the replacement offers a companion. The SDK does not assume a globally fixed UDP port.
+
 ## Application boundary
 
 Authentication, command codes, event names, heartbeat bodies, room requests and recovery payloads are application-owned. The `op`, `u` and `d` helpers are convenience adapters for the supplied server policies; raw payload APIs remain available. Recovery credentials stay in memory and debug output redacts credential-like fields. The scalar state mirror detects revision gaps but never authorizes writes or replaces server visibility rules.
 
 The example-14 protocol intentionally exercises framework capabilities through public SDK methods. Server scheduling and monitoring remain server-owned features. The local SDK window is a client test tool, not a remote administration service.
 
-WebSocket writes enforce Core 1.1.0's 1 MiB message limit before emitting any frame. The TenIO header counts toward that limit. Each fragment has its own mask and continuation framing, and a message write remains serialized with other data/control writes.
+WebSocket writes enforce the current WebSocket provider's 1 MiB message limit before emitting any frame. The TenIO header counts toward that limit. Each fragment has its own mask and continuation framing, and a message write remains serialized with other data/control writes.
 
 The codec facade delegates to the source port described in [Common data reuse](common-data-port.md). DataMap/DataArray are convenience adapters; wire serialization is owned by the reused Common utilities.

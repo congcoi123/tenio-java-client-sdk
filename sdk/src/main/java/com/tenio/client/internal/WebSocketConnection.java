@@ -228,7 +228,7 @@ public final class WebSocketConnection {
 
     /**
      * Writes one client-masked binary message in frames of at most 64 KiB. Messages are bounded
-     * by the configured maximum and Core 1.1.0's 1 MiB message limit, including the TenIO header.
+     * by the configured maximum and the current WebSocket provider's 1 MiB message limit, including the TenIO header.
      * Calls are serialized so control and data frames
      * cannot interleave. Socket writes can block; the owning transport uses a dedicated writer.
      *

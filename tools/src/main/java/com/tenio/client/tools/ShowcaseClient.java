@@ -52,6 +52,8 @@ public final class ShowcaseClient {
     private static final int ADDRESS_ARGUMENT_INDEX = 0;
     private static final int HTTP_ARGUMENT_INDEX = 1;
     private static final int FORMAT_ARGUMENT_INDEX = 2;
+    /** Optional reliable endpoint for the recovery phase. */
+    private static final int RECOVERY_ARGUMENT_INDEX = 3;
     private static final short COMMAND_ECHO = 1;
     private static final short COMMAND_CREATE_ROOM = 2;
     private static final short COMMAND_JOIN_ROOM = 3;
@@ -91,12 +93,14 @@ public final class ShowcaseClient {
         String http = args.length > HTTP_ARGUMENT_INDEX ? args[HTTP_ARGUMENT_INDEX] : ToolDefaults.HTTP_ADDRESS;
         WireFormat format =
                 args.length > FORMAT_ARGUMENT_INDEX && "msgpack".equals(args[FORMAT_ARGUMENT_INDEX]) ? WireFormat.MESSAGE_PACK : WireFormat.ZERO;
-        run(address, http, format, true);
+        String recoveryAddress = args.length > RECOVERY_ARGUMENT_INDEX ? args[RECOVERY_ARGUMENT_INDEX] : address;
+        run(address, http, format, true, recoveryAddress);
         System.out.println(
                 "PASS: "
                         + format
                         + " "
                         + URI.create(address).getScheme()
+                        + " -> " + URI.create(recoveryAddress).getScheme()
                         + " SDK showcase (no credentials printed)"
         );
     }
@@ -104,26 +108,37 @@ public final class ShowcaseClient {
     /**
      * Runs the finite example-14 walkthrough using public SDK methods and manually registered
      * listeners. It checks rooms, chat, limits, state revisions, delivery, recovery, HTTP and
-     * Stream-associated UDP, fresh registration after recovery, and the absence of a UDP
-     * companion on WebSocket.
+     * Datagram association alongside either reliable listener, and fresh registration after recovery.
      *
      * @param address endpoint URI using tcp, tls, ws or wss; credentials in the URI are rejected
      * @param http    complete HTTP ping endpoint for the example-14 server
      * @param format  wire serialization format used for this message
-     * @param udp     whether to require and exercise UDP for a TCP/TLS main connection
+     * @param udp     whether to require and exercise UDP on the primary reliable connection
      * @throws Exception if command arguments, protocol checks or the walkthrough fail
      */
     public static void run(String address, String http, WireFormat format, boolean udp) throws Exception {
+        run(address, http, format, udp, address);
+    }
+
+    /**
+     * Runs the showcase with recovery through the supplied reliable endpoint. The old UDP
+     * association must disappear, and a fresh authenticated association must work on recovery.
+     *
+     * @param address initial reliable endpoint URI
+     * @param http HTTP ping endpoint for the example server
+     * @param format wire serialization format
+     * @param udp whether to require a Datagram companion
+     * @param recoveryAddress reliable endpoint for the recovered connection
+     * @throws Exception if the walkthrough fails
+     */
+    public static void run(String address, String http, WireFormat format, boolean udp,
+                           String recoveryAddress) throws Exception {
         boolean webSocket = URI.create(address).getScheme().startsWith("ws");
-        udp = udp && !webSocket;
         String name = "sdk-" + Long.toHexString(System.nanoTime());
         Peer first = new Peer(address, format), second = new Peer(address, format);
         try {
             DataMap welcome = first.login(name);
             second.login(name + "-peer");
-            if (webSocket) {
-                require(welcome.getInteger("udp-port") == 0, "WebSocket unexpectedly offers a UDP companion");
-            }
             RecoveryState recovery = new RecoveryState(name, welcome.getString("resume-token"));
             String previousToken = welcome.getString("resume-token");
             first.command(COMMAND_CREATE_ROOM, new DataMap().putString("name", name + " room"));
@@ -199,10 +214,12 @@ public final class ShowcaseClient {
                 }
             }
             require(tick > 0, "Scheduled job did not run");
+            long previousUdpId = first.client.getUdpId();
             first.client.disconnect();
             first.awaitDisconnected();
             require(first.client.getUdpId() == 0, "Disconnected connection retained its UDP association");
-            first.connect();
+            first.connect(recoveryAddress);
+            require(first.client.getUdpId() == 0, "Replacement inherited the old UDP association");
             first.client.send(recovery.createRequest(
                     new RecoveryState.Protocol() {
                         public DataMap createRequest(String identity, String token, long acknowledged) {
@@ -231,9 +248,10 @@ public final class ShowcaseClient {
                     "Commands did not resume"
             );
             if (udp) {
+                require(!welcome.getString("udp-token").equals(resumed.getString("udp-token")),
+                        "Datagram authentication token was not rotated");
                 first.openUdp(resumed, name);
-            } else if (webSocket) {
-                require(resumed.getInteger("udp-port") == 0, "Recovered WebSocket unexpectedly offers a UDP companion");
+                require(first.client.getUdpId() != previousUdpId, "UDP socket generation was reused");
             }
             second.command(COMMAND_LEAVE_ROOM, new DataMap());
             second.await("left");
@@ -258,7 +276,7 @@ public final class ShowcaseClient {
     private static final class Peer implements Closeable {
 
         final TenioClient client = new TenioClient();
-        final String address;
+        String address;
         final WireFormat format;
         final List<ClientEvent> inbox = new ArrayList<>();
         final List<Throwable> errors = new ArrayList<>();
@@ -302,6 +320,11 @@ public final class ShowcaseClient {
         }
 
         void connect() throws Exception {
+            connect(address);
+        }
+
+        void connect(String endpoint) throws Exception {
+            address = endpoint;
             connected = false;
             client.connect(ClientOptions.Builder.newInstance(address).setWireFormat(format).build());
             long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(CONNECT_TIMEOUT_SECONDS);
@@ -364,8 +387,15 @@ public final class ShowcaseClient {
 
         void openUdp(DataMap welcome, String identity) throws Exception {
             int port = welcome.getInteger("udp-port");
-            require(port > 0, "Current Stream listener did not offer a UDP companion");
+            require(port > 0, "Current reliable listener did not offer a UDP companion");
             client.openUdp(URI.create(address).getHost(), port);
+            boolean rejected = false;
+            try {
+                client.sendUdp(new DataMap().putShort("op", COMMAND_ECHO));
+            } catch (IllegalStateException expected) {
+                rejected = true;
+            }
+            require(rejected, "Datagram send was not rejected before authenticated registration");
             require(client.sendUdpRegistration(new DataMap()
                     .putString("identity", identity)
                     .putString("udp-token", welcome.getString("udp-token"))), "UDP registration queue full");

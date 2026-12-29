@@ -27,7 +27,7 @@ package com.tenio.client.tools;
 import java.util.Arrays;
 
 /**
- * Launch with --console, --showcase [address http-url format], or no arguments for Swing.
+ * Launch with --console, --showcase [address http-url format recovery-address], or no arguments for Swing.
  */
 public final class Launcher {
 

@@ -451,12 +451,12 @@ public final class TenioClient implements Closeable {
     }
 
     /**
-     * Opens a connected, peer-filtered UDP socket alongside a TCP/TLS connection. The server must
-     * offer a Datagram listener associated with the current Stream listener; WebSocket connections
-     * do not support this UDP association. Use the port supplied by the application for the current
-     * connection. Host resolution and socket creation occur on the caller; packet reads and writes
-     * use independent daemon workers. Fresh application registration must complete before sendUdp,
-     * including after recovery on a replacement connection.
+     * Opens a connected, peer-filtered UDP socket alongside the primary reliable connection
+     * (TCP/TLS or WS/WSS). The server must offer a Datagram listener associated with the current
+     * named Stream or Message listener. Use the port and authentication material supplied by the
+     * application for the current connection. Host resolution and socket creation occur on the
+     * caller; packet reads and writes use independent daemon workers. Fresh authenticated
+     * registration must complete before sendUdp, including after reliable connection replacement.
      *
      * @param host UDP peer host name or address; resolution occurs on the calling thread
      * @param port UDP peer port in the range 1 through 65535
@@ -465,9 +465,6 @@ public final class TenioClient implements Closeable {
      */
     public void openUdp(String host, int port) throws IOException {
         final Connection c = connected();
-        if (c.webSocket) {
-            throw new IllegalStateException("TenIO Core requires TCP for UDP registration");
-        }
         final Udp u = new Udp(c, host, port, udpIds.incrementAndGet());
         synchronized (lifecycle) {
             if (c.closed || active != c || c.udp != null) {
@@ -509,8 +506,9 @@ public final class TenioClient implements Closeable {
     }
 
     /**
-     * Selects the convey ID returned by successful application registration. This does not perform or
-     * authenticate registration itself.
+     * Selects the convey ID returned by successful application registration for the current UDP
+     * socket. This does not perform or authenticate registration itself. Discard registration
+     * replies from superseded connections and sockets.
      *
      * @param value value to store or configure; see the method contract for accepted types
      */
@@ -519,10 +517,13 @@ public final class TenioClient implements Closeable {
             throw new IllegalArgumentException("convey");
         }
         Connection c = connected();
-        if (c.udp == null) {
-            throw new IllegalStateException("UDP is not open");
+        synchronized (lifecycle) {
+            Udp u = c.udp;
+            if (active != c || c.closed || u == null || u.closed) {
+                throw new IllegalStateException("UDP is not open");
+            }
+            u.convey = value;
         }
-        c.udp.convey = value;
     }
 
     /**

@@ -18,7 +18,7 @@ Transforms are selected explicitly to match the application server. Packet encry
 
 ## Named listeners and recovery
 
-Server listeners are configured independently of the SDK: Stream carries ordered TCP/TLS bytes, Message carries discrete WS/WSS messages, and Datagram carries unreliable UDP packets. The client selects an endpoint URI; policy and listener names stay server-side. The current player has one primary reliable connection, potentially accompanied by a Datagram association linked to an eligible Stream listener. The application supplies the companion port and authentication material. On recovery, a replacement reliable connection owns a new generation and any prior UDP registration is invalid; repeat registration only when the replacement offers a companion. The SDK does not assume a globally fixed UDP port.
+Server listeners are configured independently of the SDK: Stream carries ordered TCP/TLS bytes, Message carries discrete WS/WSS messages, and Datagram carries unreliable UDP packets. The client selects an endpoint URI; policy and listener names stay server-side. The current player has one primary reliable connection, potentially accompanied by a Datagram association linked to an eligible named Stream or Message listener. Native JVM clients can open UDP alongside either; browser clients cannot open raw UDP sockets. The application supplies the companion port and authentication material. On recovery, a replacement reliable connection owns a new generation and any prior UDP registration is invalid; repeat registration only when the replacement offers a companion. The SDK does not assume a globally fixed UDP port.
 
 ## Application boundary
 

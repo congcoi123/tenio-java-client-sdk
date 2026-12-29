@@ -58,20 +58,22 @@ def check_artifacts(sdk, tools):
     }
 
 
-def check_endpoint(java, tools, endpoint, http, wire_format):
+def check_endpoint(java, tools, endpoint, recovery_endpoint, http, wire_format):
     """Run a bounded walkthrough; never echo credential-bearing server payloads."""
     result = subprocess.run(
-        [java, "-jar", str(tools), "--showcase", endpoint, http, wire_format],
+        [java, "-jar", str(tools), "--showcase", endpoint, http, wire_format, recovery_endpoint],
         capture_output=True, text=True, timeout=SHOWCASE_TIMEOUT_SECONDS, check=False,
     )
     expected_format = {"zero": "ZERO", "msgpack": "MESSAGE_PACK"}[wire_format]
     scheme = endpoint.split(":", 1)[0]
-    marker = f"PASS: {expected_format} {scheme} SDK showcase (no credentials printed)"
+    recovery_scheme = recovery_endpoint.split(":", 1)[0]
+    marker = f"PASS: {expected_format} {scheme} -> {recovery_scheme} SDK showcase (no credentials printed)"
     if result.returncode or marker not in result.stdout.splitlines():
         # The walkthrough's exception class/message describes a failed check without printing
         # captured application payloads or credentials.
-        raise RuntimeError(f"{scheme}/{wire_format} walkthrough failed (exit {result.returncode})")
-    return {"transport": scheme, "format": wire_format, "passed": True}
+        raise RuntimeError(f"{scheme}->{recovery_scheme}/{wire_format} walkthrough failed (exit {result.returncode})")
+    return {"transport": scheme, "recoveryTransport": recovery_scheme,
+            "format": wire_format, "datagramVerified": True, "passed": True}
 
 
 def main():
@@ -89,8 +91,10 @@ def main():
         checks = []
         if not args.artifact_only:
             for endpoint in (args.tcp, args.websocket):
-                for wire_format in ("zero", "msgpack"):
-                    checks.append(check_endpoint(args.java, args.tools_jar, endpoint, args.http, wire_format))
+                for recovery_endpoint in (args.tcp, args.websocket):
+                    for wire_format in ("zero", "msgpack"):
+                        checks.append(check_endpoint(args.java, args.tools_jar, endpoint, recovery_endpoint,
+                                                     args.http, wire_format))
         report.update(status="passed", serverWalkthroughs=checks)
         print(json.dumps(report, indent=2))
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired, zipfile.BadZipFile) as error:

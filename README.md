@@ -201,7 +201,7 @@ Received non-binary MessagePack arrays are represented as `DataArray`. Typed get
 | UDP NAT keepalive | Disabled | `startUdpKeepAlive(intervalMillis, payloadFactory)` after registration |
 | UDP registration | Default Core `d` body; subsequent packets contain integer `u` plus `d` | `sendUdpRaw()` for an application-specific datagram policy |
 | UDP delivery | Unreliable, unordered, peer-filtered socket | Add application sequence/acknowledgement logic where required |
-| UDP with WebSocket | Rejected: the current UDP provider requires an eligible Stream listener | Use TCP/TLS with a configured Datagram companion |
+| Datagram companion | Optional for both TCP/TLS and WS/WSS | Use an eligible named reliable server listener, an application-advertised UDP port and fresh authenticated registration |
 | Compression | No automatic outgoing compression | `setCompression(new ZlibCompression(), thresholdBytes)` matching the server; threshold 0 disables outgoing compression |
 | Packet encryption | No built-in algorithm or keys | `setEncryption(PayloadTransform)` matching the server |
 | TLS/WSS | Platform trust store, hostname checks, TLS 1.2+ | `setSslSocketFactory()` with the intended trust store |
@@ -215,7 +215,7 @@ Received non-binary MessagePack arrays are represented as `DataArray`. Typed get
 
 The SDK retains its independent `1.0.1` artifact version. Server integration examples target
 `tenio-runtime:2.0.0` and `tenio-examples:2.0.0`; client applications do not depend on those server artifacts.
-Existing listener registration and event pumping remain explicit, with no annotation scanning. The SDK selects the configured server endpoint by URI, not by server-side listener name. A player has one primary reliable connection (TCP/TLS or WS/WSS); a UDP association is available only if the current Stream listener is configured as a dependency of the Datagram listener. The example uses named listeners `game` (TCP 8032), `motion` (UDP 20004, depends on `game`) and `web` (WebSocket 8033). The application advertises the eligible companion port rather than assuming a global UDP port.
+Existing listener registration and event pumping remain explicit, with no annotation scanning. The SDK selects the configured server endpoint by URI, not by server-side listener name. A player has one primary reliable connection (TCP/TLS or WS/WSS); a UDP association is available only if the current Stream or Message listener is configured as a dependency of the Datagram listener. The example uses named listeners `game` (TCP 8032), `web` (WebSocket 8033) and `motion` (UDP 20004, depends on `game` or `web`). Native JVM clients can use an authenticated UDP companion with either reliable transport. Browser WebSocket clients cannot open raw UDP sockets and use the reliable connection alone. The application advertises the eligible companion port rather than assuming a global UDP port.
 
 | Core rule | Client behavior |
 | --- | --- |
@@ -302,7 +302,9 @@ Run the complete matrix from this SDK repository after starting the packaged Exa
 python verification/check-showcase.py
 ```
 
-The verification checks every packaged class for Java 7-compatible bytecode, confirms that the tools bundle the exact SDK class contents without server classes, then executes all four reliable transport / serialization combinations and checks their exit status. Use `--artifact-only` for the offline artifact checks, `--java` to select the client JVM, or `--tcp`, `--websocket` and `--http` for alternative fixture endpoints.
+For a single cross-transport walkthrough, append a recovery URI to the showcase command (e.g. `ws://localhost:8033/websocket` after the TCP command).
+
+The verification checks every packaged class for Java 7-compatible bytecode, confirms that the tools bundle the exact SDK class contents without server classes, then executes eight walkthroughs: each initial reliable listener, each recovery listener (including cross-transport recovery), and both wire formats. Each walkthrough checks authenticated UDP on initial login and fresh registration after replacement. Use `--artifact-only` for the offline artifact checks, `--java` to select the client JVM, or `--tcp`, `--websocket` and `--http` for alternative fixture endpoints.
 
 | Example capability | What the walkthrough checks |
 | --- | --- |
@@ -314,7 +316,7 @@ The verification checks every packaged class for Java 7-compatible bytecode, con
 | Replicated state | Snapshot, owner-writable ready flag, revision delta and stale-write handling |
 | Delivery | Important, replaceable and best-effort response paths; not a congestion benchmark |
 | Recovery | Disconnect, credential-based reconnect, rotated token and restored state |
-| TCP and UDP | Token-authenticated UDP registration, convey ID, UDP-only echo, fresh registration after recovery |
+| Reliable and Datagram transports | TCP+UDP and WebSocket+UDP, token-authenticated registration, UDP-only echo, new socket generation and fresh registration after same- or cross-transport recovery |
 | HTTP | Core `/ping` endpoint |
 | Scheduler | Counter advanced by an annotated server job |
 | Server diagnostics | Configuration enables metrics, monitor, history and performance profiles; monitor opens only on graphical desktops |

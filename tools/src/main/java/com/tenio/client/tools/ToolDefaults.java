@@ -1,7 +1,7 @@
 /*
 The MIT License
 
-Copyright (c) 2016-2026 kong <congcoi123@gmail.com>
+Copyright (c) 2016-2027 kong <congcoi123@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -29,10 +29,25 @@ package com.tenio.client.tools;
  */
 final class ToolDefaults {
 
+    /**
+     * Default local Example 14 reliable endpoint.
+     */
     static final String SERVER_ADDRESS = "tcp://localhost:8032";
+    /**
+     * Default local Example 14 HTTP health endpoint.
+     */
     static final String HTTP_ADDRESS = "http://localhost:9999/ping";
+    /**
+     * Http timeout, in milliseconds.
+     */
     static final int HTTP_TIMEOUT_MILLIS = 5000;
+    /**
+     * Max http response, in bytes.
+     */
     static final int MAX_HTTP_RESPONSE_BYTES = 64 * 1024;
+    /**
+     * Maximum number of events dispatched by one tools polling iteration.
+     */
     static final int EVENT_POLL_BATCH_SIZE = 100;
 
     private ToolDefaults() {

@@ -1,7 +1,7 @@
 /*
 The MIT License
 
-Copyright (c) 2016-2026 kong <congcoi123@gmail.com>
+Copyright (c) 2016-2027 kong <congcoi123@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -32,6 +32,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URI;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -45,57 +48,199 @@ import java.util.Map;
  */
 public final class WebSocketConnection {
 
+    /**
+     * RFC 4648 alphabet used by WebSocket handshake accept values.
+     */
     private static final String BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    /**
+     * RFC 6455 handshake GUID appended before computing the accept hash.
+     */
     private static final String ACCEPT_KEY_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
+    /**
+     * Input bytes consumed per complete Base64 output group.
+     */
     private static final int BASE64_INPUT_BLOCK_BYTES = 3;
+    /**
+     * Offset of the final byte in a complete Base64 input group.
+     */
     private static final int BASE64_LAST_INPUT_OFFSET = BASE64_INPUT_BLOCK_BYTES - 1;
+    /**
+     * Bit shift selecting Base64 symbol groups from the first input byte.
+     */
     private static final int BASE64_FIRST_SHIFT = 2;
+    /**
+     * Bit shift combining residual bits into subsequent Base64 symbols.
+     */
     private static final int BASE64_SECOND_SHIFT = 4;
+    /**
+     * Number of bits encoded by one Base64 symbol.
+     */
     private static final int BASE64_SYMBOL_BITS = 6;
+    /**
+     * Mask selecting the low two input bits during Base64 encoding.
+     */
     private static final int BASE64_LOW_TWO_BITS_MASK = 0x03;
+    /**
+     * Mask selecting the low four input bits during Base64 encoding.
+     */
     private static final int BASE64_LOW_FOUR_BITS_MASK = 0x0f;
+    /**
+     * Mask selecting a six-bit Base64 symbol index.
+     */
     private static final int BASE64_SYMBOL_MASK = 0x3f;
+    /**
+     * Random byte count for a WebSocket handshake key.
+     */
     private static final int HANDSHAKE_NONCE_BYTES = 16;
+    /**
+     * Maximum HTTP response header bytes accepted during WebSocket upgrade.
+     */
     private static final int HANDSHAKE_HEADER_LIMIT_BYTES = 16 * 1024;
+    /**
+     * RFC 6455 WebSocket protocol version sent in the handshake.
+     */
     private static final int WEBSOCKET_VERSION = 13;
+    /**
+     * HTTP status required for a successful WebSocket upgrade.
+     */
     private static final int HTTP_SWITCHING_PROTOCOLS = 101;
+    /**
+     * Handshake delimiter parser state before any delimiter bytes.
+     */
     private static final int HEADER_START = 0;
+    /**
+     * Handshake delimiter parser state after one carriage return.
+     */
     private static final int HEADER_CR = 1;
+    /**
+     * Handshake delimiter parser state after carriage return and line feed.
+     */
     private static final int HEADER_CRLF = 2;
+    /**
+     * Handshake delimiter parser state after three delimiter bytes.
+     */
     private static final int HEADER_CRLF_CR = 3;
+    /**
+     * Handshake delimiter parser state after the blank line.
+     */
     private static final int HEADER_COMPLETE = 4;
+    /**
+     * RFC 6455 opcode for continuation frames.
+     */
     private static final int OPCODE_CONTINUATION = 0x00;
+    /**
+     * RFC 6455 opcode for binary frames.
+     */
     private static final int OPCODE_BINARY = 0x02;
+    /**
+     * RFC 6455 opcode for close frames.
+     */
     private static final int OPCODE_CLOSE = 0x08;
+    /**
+     * RFC 6455 opcode for ping frames.
+     */
     private static final int OPCODE_PING = 0x09;
+    /**
+     * RFC 6455 opcode for pong frames.
+     */
     private static final int OPCODE_PONG = 0x0a;
+    /**
+     * WebSocket frame bit indicating the final fragment.
+     */
     private static final int FIN_FLAG = 0x80;
+    /**
+     * WebSocket frame bit indicating a masking key.
+     */
     private static final int MASK_FLAG = 0x80;
+    /**
+     * Reserved WebSocket frame bits rejected unless an extension was negotiated.
+     */
     private static final int RESERVED_FLAGS = 0x70;
+    /**
+     * Mask selecting the WebSocket frame opcode.
+     */
     private static final int OPCODE_MASK = 0x0f;
+    /**
+     * Opcode bit identifying WebSocket control frames.
+     */
     private static final int CONTROL_OPCODE_FLAG = 0x08;
+    /**
+     * Mask selecting the WebSocket frame's length marker.
+     */
     private static final int PAYLOAD_LENGTH_MASK = 0x7f;
+    /**
+     * WebSocket marker for a two-byte extended payload length.
+     */
     private static final int SHORT_LENGTH_MARKER = 126;
+    /**
+     * WebSocket marker for an eight-byte extended payload length.
+     */
     private static final int LONG_LENGTH_MARKER = 127;
+    /**
+     * Maximum WebSocket control-frame payload in bytes.
+     */
     private static final int MAX_CONTROL_PAYLOAD_BYTES = 125;
+    /**
+     * Smallest canonical payload length requiring the long WebSocket length marker.
+     */
     private static final int LONG_LENGTH_MINIMUM = ProtocolConstants.UNSIGNED_SHORT_MAX + 1;
+    /**
+     * Number of bytes in a WebSocket client masking key.
+     */
     private static final int MASK_KEY_BYTES = 4;
+    /**
+     * Mask for cycling through the four-byte WebSocket key.
+     */
     private static final int MASK_KEY_INDEX_MASK = MASK_KEY_BYTES - 1;
+    /**
+     * Reusable WebSocket masked-write scratch buffer, in bytes.
+     */
     private static final int WRITE_BUFFER_BYTES = 4096;
+    /**
+     * Number of bytes encoding a WebSocket close status.
+     */
     private static final int CLOSE_STATUS_BYTES = Short.SIZE / Byte.SIZE;
+    /**
+     * Smallest valid RFC WebSocket close status.
+     */
     private static final int FIRST_CLOSE_STATUS = 1000;
+    /**
+     * Exclusive upper bound for WebSocket close status codes.
+     */
     private static final int CLOSE_STATUS_LIMIT = 5000;
+    /**
+     * Reserved status code that must not appear on the wire.
+     */
     private static final int RESERVED_CLOSE_STATUS = 1004;
+    /**
+     * Pseudo-status for absent close code; forbidden in a frame.
+     */
     private static final int NO_CLOSE_STATUS = 1005;
+    /**
+     * Pseudo-status for unclean closure; forbidden in a frame.
+     */
     private static final int ABNORMAL_CLOSE_STATUS = 1006;
+    /**
+     * Pseudo-status for TLS failure; forbidden in a frame.
+     */
     private static final int TLS_FAILURE_CLOSE_STATUS = 1015;
+    /**
+     * First reserved WebSocket close status in the unassigned range.
+     */
     private static final int RESERVED_CLOSE_STATUS_START = 1016;
+    /**
+     * First application-defined WebSocket close status.
+     */
     private static final int APPLICATION_CLOSE_STATUS_START = 3000;
+    /**
+     * Maximum client WebSocket fragment size, in bytes.
+     */
     private static final int FRAME_PAYLOAD_BYTES = 64 * 1024;
-    private static final int CORE_MESSAGE_BYTES = 1024 * 1024;
 
-    private final InputStream input;
-    private final OutputStream output;
+    private final DataInputStream input;
+    private final DataOutputStream output;
+    private final byte[] mask = new byte[MASK_KEY_BYTES];
+    private final byte[] writeBuffer = new byte[WRITE_BUFFER_BYTES];
     private final int maximum;
     private final SecureRandom random = new SecureRandom();
 
@@ -107,8 +252,8 @@ public final class WebSocketConnection {
      * @param maximum maximum encoded/decoded message size in bytes
      */
     public WebSocketConnection(InputStream in, OutputStream out, int maximum) {
-        input = in;
-        output = out;
+        input = new DataInputStream(in);
+        output = new DataOutputStream(out);
         this.maximum = maximum;
     }
 
@@ -121,11 +266,16 @@ public final class WebSocketConnection {
         for (int i = 0; i < bytes.length; i += BASE64_INPUT_BLOCK_BYTES) {
             int a = bytes[i] & ProtocolConstants.UNSIGNED_BYTE_MASK,
                     b = i + 1 < bytes.length ? bytes[i + 1] & ProtocolConstants.UNSIGNED_BYTE_MASK : 0,
-                    c = i + BASE64_LAST_INPUT_OFFSET < bytes.length ? bytes[i + BASE64_LAST_INPUT_OFFSET] & ProtocolConstants.UNSIGNED_BYTE_MASK : 0;
+                    c = i + BASE64_LAST_INPUT_OFFSET < bytes.length
+                            ? bytes[i + BASE64_LAST_INPUT_OFFSET] & ProtocolConstants.UNSIGNED_BYTE_MASK : 0;
             out.append(BASE64_ALPHABET.charAt(a >> BASE64_FIRST_SHIFT))
-                    .append(BASE64_ALPHABET.charAt(((a & BASE64_LOW_TWO_BITS_MASK) << BASE64_SECOND_SHIFT) | (b >> BASE64_SECOND_SHIFT)))
-                    .append(i + 1 < bytes.length ? BASE64_ALPHABET.charAt(((b & BASE64_LOW_FOUR_BITS_MASK) << BASE64_FIRST_SHIFT) | (c >> BASE64_SYMBOL_BITS)) : '=')
-                    .append(i + BASE64_LAST_INPUT_OFFSET < bytes.length ? BASE64_ALPHABET.charAt(c & BASE64_SYMBOL_MASK) : '=');
+                    .append(BASE64_ALPHABET.charAt(((a & BASE64_LOW_TWO_BITS_MASK) << BASE64_SECOND_SHIFT)
+                            | (b >> BASE64_SECOND_SHIFT)))
+                    .append(i + 1 < bytes.length
+                            ? BASE64_ALPHABET.charAt(((b & BASE64_LOW_FOUR_BITS_MASK) << BASE64_FIRST_SHIFT)
+                                    | (c >> BASE64_SYMBOL_BITS)) : '=')
+                    .append(i + BASE64_LAST_INPUT_OFFSET < bytes.length
+                            ? BASE64_ALPHABET.charAt(c & BASE64_SYMBOL_MASK) : '=');
         }
         return out.toString();
     }
@@ -236,7 +386,7 @@ public final class WebSocketConnection {
      * @throws IOException if encoding, protocol validation, size bounds or network I/O fails
      */
     public synchronized void writeBinary(byte[] bytes) throws IOException {
-        if (bytes.length > maximum || bytes.length > CORE_MESSAGE_BYTES) {
+        if (bytes.length > maximum || bytes.length > ProtocolConstants.MAX_WEB_SOCKET_MESSAGE_BYTES) {
             throw new IOException("WebSocket message limit exceeded");
         }
         int offset = 0;
@@ -253,7 +403,7 @@ public final class WebSocketConnection {
     }
 
     private void writeFrame(int opcode, byte[] bytes, int offset, int n, boolean last) throws IOException {
-        DataOutputStream out = new DataOutputStream(output);
+        DataOutputStream out = output;
         out.writeByte((last ? FIN_FLAG : 0) | opcode);
         if (n <= MAX_CONTROL_PAYLOAD_BYTES) {
             out.writeByte(MASK_FLAG | n);
@@ -264,10 +414,9 @@ public final class WebSocketConnection {
             out.writeByte(MASK_FLAG | LONG_LENGTH_MARKER);
             out.writeLong(n);
         }
-        byte[] mask = new byte[MASK_KEY_BYTES];
         random.nextBytes(mask);
         out.write(mask);
-        byte[] block = new byte[Math.min(WRITE_BUFFER_BYTES, n)];
+        byte[] block = writeBuffer;
         for (int i = 0; i < n; ) {
             int count = Math.min(block.length, n - i);
             for (int j = 0; j < count; j++) {
@@ -289,7 +438,7 @@ public final class WebSocketConnection {
      */
     public byte[] readBinary() throws IOException {
         ByteArrayOutputStream message = null;
-        DataInputStream in = new DataInputStream(input);
+        DataInputStream in = input;
         while (true) {
             int first = in.read();
             if (first < 0) {
@@ -340,7 +489,8 @@ public final class WebSocketConnection {
                     throw new IOException("Invalid close frame");
                 }
                 if (data.length >= CLOSE_STATUS_BYTES) {
-                    int code = ((data[0] & ProtocolConstants.UNSIGNED_BYTE_MASK) << Byte.SIZE) | (data[1] & ProtocolConstants.UNSIGNED_BYTE_MASK);
+                    int code = ((data[0] & ProtocolConstants.UNSIGNED_BYTE_MASK) << Byte.SIZE)
+                            | (data[1] & ProtocolConstants.UNSIGNED_BYTE_MASK);
                     if (code < FIRST_CLOSE_STATUS
                             || code >= CLOSE_STATUS_LIMIT
                             || code == RESERVED_CLOSE_STATUS
@@ -353,9 +503,9 @@ public final class WebSocketConnection {
                     try {
                         StandardCharsets.UTF_8
                                 .newDecoder()
-                                .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
-                                .decode(java.nio.ByteBuffer.wrap(data, CLOSE_STATUS_BYTES, data.length - CLOSE_STATUS_BYTES));
-                    } catch (java.nio.charset.CharacterCodingException failure) {
+                                .onMalformedInput(CodingErrorAction.REPORT)
+                                .decode(ByteBuffer.wrap(data, CLOSE_STATUS_BYTES, data.length - CLOSE_STATUS_BYTES));
+                    } catch (CharacterCodingException failure) {
                         throw new IOException("Invalid close reason", failure);
                     }
                 }

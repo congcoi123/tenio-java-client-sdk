@@ -1,7 +1,7 @@
 /*
 The MIT License
 
-Copyright (c) 2016-2026 kong <congcoi123@gmail.com>
+Copyright (c) 2016-2027 kong <congcoi123@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -27,7 +27,6 @@ package com.tenio.client.codec;
 import com.tenio.client.data.msgpack.MsgPackUtility;
 import com.tenio.client.data.msgpack.element.MsgPackMap;
 import com.tenio.client.internal.ProtocolConstants;
-
 import java.io.IOException;
 import java.util.IdentityHashMap;
 
@@ -46,7 +45,7 @@ public final class MessagePackCodec implements MessageCodec {
      * @param maximumBytes maximum encoded or decoded payload bytes
      */
     public MessagePackCodec(int maximumBytes) {
-        if (maximumBytes < ProtocolConstants.MIN_PAYLOAD_BYTES) {
+        if (maximumBytes < ProtocolConstants.MIN_PAYLOAD_BYTES || maximumBytes > ProtocolConstants.MAX_PAYLOAD_BYTES) {
             throw new IllegalArgumentException("maximumBytes");
         }
         limit = maximumBytes;

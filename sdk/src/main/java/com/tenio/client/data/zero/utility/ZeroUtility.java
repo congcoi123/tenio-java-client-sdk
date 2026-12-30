@@ -1,7 +1,7 @@
 /*
 The MIT License
 
-Copyright (c) 2016-2026 kong <congcoi123@gmail.com>
+Copyright (c) 2016-2027 kong <congcoi123@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -32,10 +32,9 @@ import com.tenio.client.data.zero.ZeroType;
 import com.tenio.client.data.zero.implement.ZeroArrayImpl;
 import com.tenio.client.data.zero.implement.ZeroElementImpl;
 import com.tenio.client.data.zero.implement.ZeroMapImpl;
-
+import com.tenio.client.internal.Utf8;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -50,32 +49,113 @@ import java.util.Set;
  */
 public final class ZeroUtility {
 
+    /**
+     * Number of bytes in a Zero wire type tag.
+     */
     private static final int TYPE_TAG_BYTES = 1;
+    /**
+     * Number of bytes in one Zero byte or boolean value.
+     */
     private static final int BYTE_VALUE_BYTES = 1;
+    /**
+     * Encoded Zero short value size, in bytes.
+     */
     private static final int SHORT_VALUE_BYTES = Short.SIZE / Byte.SIZE;
+    /**
+     * Encoded Zero integer value size, in bytes.
+     */
     private static final int INTEGER_VALUE_BYTES = Integer.SIZE / Byte.SIZE;
+    /**
+     * Encoded Zero long value size, in bytes.
+     */
     private static final int LONG_VALUE_BYTES = Long.SIZE / Byte.SIZE;
+    /**
+     * Encoded Zero float value size, in bytes.
+     */
     private static final int FLOAT_VALUE_BYTES = Float.SIZE / Byte.SIZE;
+    /**
+     * Encoded Zero double value size, in bytes.
+     */
     private static final int DOUBLE_VALUE_BYTES = Double.SIZE / Byte.SIZE;
+    /**
+     * Encoded length field width for Zero string, in bytes.
+     */
     private static final int STRING_LENGTH_BYTES = SHORT_VALUE_BYTES;
+    /**
+     * Encoded length field width for Zero collection, in bytes.
+     */
     private static final int COLLECTION_LENGTH_BYTES = SHORT_VALUE_BYTES;
+    /**
+     * Encoded length field width for Zero byte array, in bytes.
+     */
     private static final int BYTE_ARRAY_LENGTH_BYTES = INTEGER_VALUE_BYTES;
+    /**
+     * Encoded Zero collection type tag and signed-short element count.
+     */
     private static final int COLLECTION_HEADER_BYTES = TYPE_TAG_BYTES + COLLECTION_LENGTH_BYTES;
+    /**
+     * Power-of-two growth shift for the bounded Zero output buffer.
+     */
     private static final int BUFFER_GROWTH_SHIFT = 1;
+    /**
+     * Initial Zero encoder buffer capacity, in bytes.
+     */
     private static final int BUFFER_CHUNK_BYTES = 512;
+    /**
+     * Encoded Zero short size, in bytes.
+     */
     private static final int ENCODE_SHORT_BYTES = TYPE_TAG_BYTES + SHORT_VALUE_BYTES;
+    /**
+     * Encoded Zero integer size, in bytes.
+     */
     private static final int ENCODE_INTEGER_BYTES = TYPE_TAG_BYTES + INTEGER_VALUE_BYTES;
+    /**
+     * Encoded Zero long size, in bytes.
+     */
     private static final int ENCODE_LONG_BYTES = TYPE_TAG_BYTES + LONG_VALUE_BYTES;
+    /**
+     * Encoded Zero float size, in bytes.
+     */
     private static final int ENCODE_FLOAT_BYTES = TYPE_TAG_BYTES + FLOAT_VALUE_BYTES;
+    /**
+     * Encoded Zero double size, in bytes.
+     */
     private static final int ENCODE_DOUBLE_BYTES = TYPE_TAG_BYTES + DOUBLE_VALUE_BYTES;
+    /**
+     * Encoded Zero header string size, in bytes.
+     */
     private static final int ENCODE_HEADER_STRING_BYTES = TYPE_TAG_BYTES + STRING_LENGTH_BYTES;
+    /**
+     * Encoded Zero header boolean array size, in bytes.
+     */
     private static final int ENCODE_HEADER_BOOLEAN_ARRAY_BYTES = COLLECTION_HEADER_BYTES;
+    /**
+     * Encoded Zero header byte array size, in bytes.
+     */
     private static final int ENCODE_HEADER_BYTE_ARRAY_BYTES = TYPE_TAG_BYTES + BYTE_ARRAY_LENGTH_BYTES;
+    /**
+     * Encoded Zero header numeric array size, in bytes.
+     */
     private static final int ENCODE_HEADER_NUMERIC_ARRAY_BYTES = COLLECTION_HEADER_BYTES;
+    /**
+     * Encoded Zero header string array size, in bytes.
+     */
     private static final int ENCODE_HEADER_STRING_ARRAY_BYTES = COLLECTION_HEADER_BYTES;
+    /**
+     * Maximum complete native Zero serialization size, in bytes.
+     */
     private static final int MAX_MESSAGE_BYTES = 16 * 1024 * 1024;
+    /**
+     * Maximum bytes in a single Zero binary value.
+     */
     private static final int MAX_BINARY_BYTES = 8 * 1024 * 1024;
+    /**
+     * Maximum nested collection/value depth permitted by the wire codec.
+     */
     private static final int MAX_NESTING_DEPTH = 64;
+    /**
+     * Largest nonnegative length representable by a signed Zero short.
+     */
     private static final int MAX_SHORT_LENGTH = Short.MAX_VALUE;
 
     private ZeroUtility() {
@@ -191,29 +271,43 @@ public final class ZeroUtility {
      * @throws IllegalArgumentException if the map is null or violates a protocol limit
      */
     public static byte[] mapToBinaries(ZeroMap map) {
+        return mapToBinaries(map, MAX_MESSAGE_BYTES);
+    }
+
+    /**
+     * Serializes a native map without exceeding a caller's smaller packet bound.
+     *
+     * @param map native Zero map
+     * @param maximumBytes positive encoded byte limit no larger than the wire limit
+     * @return complete encoded map
+     * @throws IllegalArgumentException if the map or bound is invalid
+     * @since 1.0.1
+     */
+    public static byte[] mapToBinaries(ZeroMap map, int maximumBytes) {
+        validateOutputBound(maximumBytes);
         if (map == null) {
             throw new IllegalArgumentException("ZeroMap must not be null");
         }
-        ByteBuffer buffer = ByteBuffer.allocate(BUFFER_CHUNK_BYTES);
-        buffer = encodeZeroMap(buffer, map, 0);
+        ByteBuffer buffer = ByteBuffer.allocate(Math.min(BUFFER_CHUNK_BYTES, maximumBytes));
+        buffer = encodeZeroMap(maximumBytes, buffer, map, 0);
         return toByteArray(buffer);
     }
 
-    private static ByteBuffer encodeZeroMap(ByteBuffer buffer, ZeroMap map, int depth) {
+    private static ByteBuffer encodeZeroMap(int maximumBytes, ByteBuffer buffer, ZeroMap map, int depth) {
         checkDepth(depth);
         checkShortLength(map.size(), "map");
-        buffer = ensureCapacity(buffer, COLLECTION_HEADER_BYTES);
+        buffer = ensureCapacity(maximumBytes, buffer, COLLECTION_HEADER_BYTES);
         buffer.put((byte) ZeroType.ZERO_MAP.getValue());
         buffer.putShort((short) map.size());
 
         Set<String> keys = map.getKeys();
         for (String key : keys) {
             ZeroElement zeroElement = map.getZeroElement(key);
-            buffer = encodeZeroMapKey(buffer, key);
+            buffer = encodeZeroMapKey(maximumBytes, buffer, key);
             if (zeroElement == null) {
                 throw new IllegalArgumentException("Zero collection element must not be null");
             }
-            buffer = encodeElement(buffer, zeroElement.getType(), zeroElement.getData(), depth);
+            buffer = encodeElement(maximumBytes, buffer, zeroElement.getType(), zeroElement.getData(), depth);
         }
 
         return buffer;
@@ -227,18 +321,32 @@ public final class ZeroUtility {
      * @throws IllegalArgumentException if the array is null or violates a protocol limit
      */
     public static byte[] arrayToBinaries(ZeroArray array) {
+        return arrayToBinaries(array, MAX_MESSAGE_BYTES);
+    }
+
+    /**
+     * Serializes a native array without exceeding a caller's smaller packet bound.
+     *
+     * @param array native Zero array
+     * @param maximumBytes positive encoded byte limit no larger than the wire limit
+     * @return complete encoded array
+     * @throws IllegalArgumentException if the array or bound is invalid
+     * @since 1.0.1
+     */
+    public static byte[] arrayToBinaries(ZeroArray array, int maximumBytes) {
+        validateOutputBound(maximumBytes);
         if (array == null) {
             throw new IllegalArgumentException("ZeroArray must not be null");
         }
-        ByteBuffer buffer = ByteBuffer.allocate(BUFFER_CHUNK_BYTES);
-        buffer = encodeZeroArray(buffer, array, 0);
+        ByteBuffer buffer = ByteBuffer.allocate(Math.min(BUFFER_CHUNK_BYTES, maximumBytes));
+        buffer = encodeZeroArray(maximumBytes, buffer, array, 0);
         return toByteArray(buffer);
     }
 
-    private static ByteBuffer encodeZeroArray(ByteBuffer buffer, ZeroArray array, int depth) {
+    private static ByteBuffer encodeZeroArray(int maximumBytes, ByteBuffer buffer, ZeroArray array, int depth) {
         checkDepth(depth);
         checkShortLength(array.size(), "array");
-        buffer = ensureCapacity(buffer, COLLECTION_HEADER_BYTES);
+        buffer = ensureCapacity(maximumBytes, buffer, COLLECTION_HEADER_BYTES);
         buffer.put((byte) ZeroType.ZERO_ARRAY.getValue());
         buffer.putShort((short) array.size());
 
@@ -247,7 +355,7 @@ public final class ZeroUtility {
             if (zeroElement == null) {
                 throw new IllegalArgumentException("Zero collection element must not be null");
             }
-            buffer = encodeElement(buffer, zeroElement.getType(), zeroElement.getData(), depth);
+            buffer = encodeElement(maximumBytes, buffer, zeroElement.getType(), zeroElement.getData(), depth);
         }
 
         return buffer;
@@ -336,67 +444,68 @@ public final class ZeroUtility {
     }
 
     @SuppressWarnings("unchecked")
-    private static ByteBuffer encodeElement(ByteBuffer buffer, ZeroType type, Object data, int depth) {
+    private static ByteBuffer encodeElement(int maximumBytes, ByteBuffer buffer, ZeroType type,
+            Object data, int depth) {
         if (type == null || (type != ZeroType.NULL && data == null)) {
             throw new IllegalArgumentException("Zero element type and value must be valid");
         }
         switch (type) {
             case NULL:
-                buffer = encodeNull(buffer);
+                buffer = encodeNull(maximumBytes, buffer);
                 break;
             case BOOLEAN:
-                buffer = encodeBoolean(buffer, (Boolean) data);
+                buffer = encodeBoolean(maximumBytes, buffer, (Boolean) data);
                 break;
             case BYTE:
-                buffer = encodeByte(buffer, (Byte) data);
+                buffer = encodeByte(maximumBytes, buffer, (Byte) data);
                 break;
             case SHORT:
-                buffer = encodeShort(buffer, (Short) data);
+                buffer = encodeShort(maximumBytes, buffer, (Short) data);
                 break;
             case INTEGER:
-                buffer = encodeInteger(buffer, (Integer) data);
+                buffer = encodeInteger(maximumBytes, buffer, (Integer) data);
                 break;
             case LONG:
-                buffer = encodeLong(buffer, (Long) data);
+                buffer = encodeLong(maximumBytes, buffer, (Long) data);
                 break;
             case FLOAT:
-                buffer = encodeFloat(buffer, (Float) data);
+                buffer = encodeFloat(maximumBytes, buffer, (Float) data);
                 break;
             case DOUBLE:
-                buffer = encodeDouble(buffer, (Double) data);
+                buffer = encodeDouble(maximumBytes, buffer, (Double) data);
                 break;
             case STRING:
-                buffer = encodeString(buffer, (String) data);
+                buffer = encodeString(maximumBytes, buffer, (String) data);
                 break;
             case BOOLEAN_ARRAY:
-                buffer = encodeBooleanArray(buffer, (Collection<Boolean>) data);
+                buffer = encodeBooleanArray(maximumBytes, buffer, (Collection<Boolean>) data);
                 break;
             case BYTE_ARRAY:
-                buffer = encodeByteArray(buffer, (byte[]) data);
+                buffer = encodeByteArray(maximumBytes, buffer, (byte[]) data);
                 break;
             case SHORT_ARRAY:
-                buffer = encodeShortArray(buffer, (Collection<Short>) data);
+                buffer = encodeShortArray(maximumBytes, buffer, (Collection<Short>) data);
                 break;
             case INTEGER_ARRAY:
-                buffer = encodeIntegerArray(buffer, (Collection<Integer>) data);
+                buffer = encodeIntegerArray(maximumBytes, buffer, (Collection<Integer>) data);
                 break;
             case LONG_ARRAY:
-                buffer = encodeLongArray(buffer, (Collection<Long>) data);
+                buffer = encodeLongArray(maximumBytes, buffer, (Collection<Long>) data);
                 break;
             case FLOAT_ARRAY:
-                buffer = encodeFloatArray(buffer, (Collection<Float>) data);
+                buffer = encodeFloatArray(maximumBytes, buffer, (Collection<Float>) data);
                 break;
             case DOUBLE_ARRAY:
-                buffer = encodeDoubleArray(buffer, (Collection<Double>) data);
+                buffer = encodeDoubleArray(maximumBytes, buffer, (Collection<Double>) data);
                 break;
             case STRING_ARRAY:
-                buffer = encodeStringArray(buffer, (Collection<String>) data);
+                buffer = encodeStringArray(maximumBytes, buffer, (Collection<String>) data);
                 break;
             case ZERO_ARRAY:
-                buffer = encodeZeroArray(buffer, (ZeroArray) data, depth + 1);
+                buffer = encodeZeroArray(maximumBytes, buffer, (ZeroArray) data, depth + 1);
                 break;
             case ZERO_MAP:
-                buffer = encodeZeroMap(buffer, (ZeroMap) data, depth + 1);
+                buffer = encodeZeroMap(maximumBytes, buffer, (ZeroMap) data, depth + 1);
                 break;
         }
 
@@ -464,7 +573,7 @@ public final class ZeroUtility {
         requireRemaining(buffer, strLen, "string");
         byte[] strData = new byte[strLen];
         buffer.get(strData, 0, strLen);
-        String data = new String(strData, StandardCharsets.UTF_8);
+        String data = Utf8.decode(strData);
 
         return newZeroElement(ZeroType.STRING, data);
     }
@@ -582,7 +691,7 @@ public final class ZeroUtility {
             requireRemaining(buffer, strLen, "string array item");
             byte[] strData = new byte[strLen];
             buffer.get(strData, 0, strLen);
-            String stringValue = new String(strData, StandardCharsets.UTF_8);
+            String stringValue = Utf8.decode(strData);
             data.add(stringValue);
         }
 
@@ -608,7 +717,8 @@ public final class ZeroUtility {
 
         short arraySize = buffer.getShort();
         if (arraySize < 0) {
-            throw new NegativeArraySizeException(String.format("Could not create an array with negative size value: %d", arraySize));
+            throw new NegativeArraySizeException(String.format(
+                    "Could not create an array with negative size value: %d", arraySize));
         }
 
         try {
@@ -646,7 +756,8 @@ public final class ZeroUtility {
 
         short mapSize = buffer.getShort();
         if (mapSize < 0) {
-            throw new NegativeArraySizeException(String.format("Could not create an object with negative size value: %d", mapSize));
+            throw new NegativeArraySizeException(String.format(
+                    "Could not create an object with negative size value: %d", mapSize));
         }
 
         try {
@@ -659,11 +770,15 @@ public final class ZeroUtility {
                 requireRemaining(buffer, keySize, "map key");
                 byte[] keyData = new byte[keySize];
                 buffer.get(keyData, 0, keyData.length);
-                String key = new String(keyData, StandardCharsets.UTF_8);
+                String key = Utf8.decode(keyData);
+                if (zeroMap.containsKey(key)) {
+                    throw new IllegalArgumentException("Duplicate Zero map key");
+                }
                 ZeroElement zeroElement = decodeElement(buffer, depth);
 
                 if (zeroElement == null) {
-                    throw new IllegalStateException(String.format("Unable to decode value for key: %s", Arrays.toString(keyData)));
+                    throw new IllegalStateException(String.format(
+                            "Unable to decode value for key: %s", Arrays.toString(keyData)));
                 }
 
                 zeroMap.putZeroElement(key, zeroElement);
@@ -681,84 +796,85 @@ public final class ZeroUtility {
         requireRemaining(buffer, COLLECTION_LENGTH_BYTES, "collection length");
         short collectionSize = buffer.getShort();
         if (collectionSize < 0) {
-            throw new NegativeArraySizeException(String.format("Could not create a collection with negative size value: %d", collectionSize));
+            throw new NegativeArraySizeException(String.format(
+                    "Could not create a collection with negative size value: %d", collectionSize));
         }
 
         return collectionSize;
     }
 
-    private static ByteBuffer encodeNull(ByteBuffer buffer) {
-        buffer = ensureCapacity(buffer, TYPE_TAG_BYTES);
+    private static ByteBuffer encodeNull(int maximumBytes, ByteBuffer buffer) {
+        buffer = ensureCapacity(maximumBytes, buffer, TYPE_TAG_BYTES);
         buffer.put((byte) ZeroType.NULL.getValue());
         return buffer;
     }
 
-    private static ByteBuffer encodeBoolean(ByteBuffer buffer, Boolean data) {
-        buffer = ensureCapacity(buffer, TYPE_TAG_BYTES + BYTE_VALUE_BYTES);
+    private static ByteBuffer encodeBoolean(int maximumBytes, ByteBuffer buffer, Boolean data) {
+        buffer = ensureCapacity(maximumBytes, buffer, TYPE_TAG_BYTES + BYTE_VALUE_BYTES);
         buffer.put((byte) ZeroType.BOOLEAN.getValue());
         buffer.put((byte) (data ? 1 : 0));
         return buffer;
     }
 
-    private static ByteBuffer encodeByte(ByteBuffer buffer, Byte data) {
-        buffer = ensureCapacity(buffer, TYPE_TAG_BYTES + BYTE_VALUE_BYTES);
+    private static ByteBuffer encodeByte(int maximumBytes, ByteBuffer buffer, Byte data) {
+        buffer = ensureCapacity(maximumBytes, buffer, TYPE_TAG_BYTES + BYTE_VALUE_BYTES);
         buffer.put((byte) ZeroType.BYTE.getValue());
         buffer.put(data);
         return buffer;
     }
 
-    private static ByteBuffer encodeShort(ByteBuffer buffer, Short data) {
-        buffer = ensureCapacity(buffer, ENCODE_SHORT_BYTES);
+    private static ByteBuffer encodeShort(int maximumBytes, ByteBuffer buffer, Short data) {
+        buffer = ensureCapacity(maximumBytes, buffer, ENCODE_SHORT_BYTES);
         buffer.put((byte) ZeroType.SHORT.getValue());
         buffer.putShort(data);
         return buffer;
     }
 
-    private static ByteBuffer encodeInteger(ByteBuffer buffer, Integer data) {
-        buffer = ensureCapacity(buffer, ENCODE_INTEGER_BYTES);
+    private static ByteBuffer encodeInteger(int maximumBytes, ByteBuffer buffer, Integer data) {
+        buffer = ensureCapacity(maximumBytes, buffer, ENCODE_INTEGER_BYTES);
         buffer.put((byte) ZeroType.INTEGER.getValue());
         buffer.putInt(data);
         return buffer;
     }
 
-    private static ByteBuffer encodeLong(ByteBuffer buffer, Long data) {
-        buffer = ensureCapacity(buffer, ENCODE_LONG_BYTES);
+    private static ByteBuffer encodeLong(int maximumBytes, ByteBuffer buffer, Long data) {
+        buffer = ensureCapacity(maximumBytes, buffer, ENCODE_LONG_BYTES);
         buffer.put((byte) ZeroType.LONG.getValue());
         buffer.putLong(data);
         return buffer;
     }
 
-    private static ByteBuffer encodeFloat(ByteBuffer buffer, Float data) {
-        buffer = ensureCapacity(buffer, ENCODE_FLOAT_BYTES);
+    private static ByteBuffer encodeFloat(int maximumBytes, ByteBuffer buffer, Float data) {
+        buffer = ensureCapacity(maximumBytes, buffer, ENCODE_FLOAT_BYTES);
         buffer.put((byte) ZeroType.FLOAT.getValue());
         buffer.putFloat(data);
         return buffer;
     }
 
-    private static ByteBuffer encodeDouble(ByteBuffer buffer, Double data) {
-        buffer = ensureCapacity(buffer, ENCODE_DOUBLE_BYTES);
+    private static ByteBuffer encodeDouble(int maximumBytes, ByteBuffer buffer, Double data) {
+        buffer = ensureCapacity(maximumBytes, buffer, ENCODE_DOUBLE_BYTES);
         buffer.put((byte) ZeroType.DOUBLE.getValue());
         buffer.putDouble(data);
         return buffer;
     }
 
-    private static ByteBuffer encodeString(ByteBuffer buffer, String data) {
+    private static ByteBuffer encodeString(int maximumBytes, ByteBuffer buffer, String data) {
         if (data == null) {
             throw new IllegalArgumentException("String value must not be null");
         }
         checkShortLength(data.length(), "string");
-        byte[] stringBytes = data.getBytes(StandardCharsets.UTF_8);
+        byte[] stringBytes = Utf8.encode(data);
         checkShortLength(stringBytes.length, "string");
-        buffer = ensureCapacity(buffer, ENCODE_HEADER_STRING_BYTES + stringBytes.length);
+        buffer = ensureCapacity(maximumBytes, buffer, ENCODE_HEADER_STRING_BYTES + stringBytes.length);
         buffer.put((byte) ZeroType.STRING.getValue());
         buffer.putShort((short) stringBytes.length);
         buffer.put(stringBytes);
         return buffer;
     }
 
-    private static ByteBuffer encodeBooleanArray(ByteBuffer buffer, Collection<Boolean> data) {
+    private static ByteBuffer encodeBooleanArray(int maximumBytes, ByteBuffer buffer, Collection<Boolean> data) {
         checkCollection(data, "boolean array");
-        buffer = ensureCapacity(buffer, ENCODE_HEADER_BOOLEAN_ARRAY_BYTES + data.size());
+        buffer = ensureCapacity(maximumBytes, buffer, ENCODE_HEADER_BOOLEAN_ARRAY_BYTES + data.size());
         buffer.put((byte) ZeroType.BOOLEAN_ARRAY.getValue());
         buffer.putShort((short) data.size());
 
@@ -769,20 +885,21 @@ public final class ZeroUtility {
         return buffer;
     }
 
-    private static ByteBuffer encodeByteArray(ByteBuffer buffer, byte[] data) {
+    private static ByteBuffer encodeByteArray(int maximumBytes, ByteBuffer buffer, byte[] data) {
         if (data == null || data.length > MAX_BINARY_BYTES) {
             throw new IllegalArgumentException("Invalid byte array size");
         }
-        buffer = ensureCapacity(buffer, ENCODE_HEADER_BYTE_ARRAY_BYTES + data.length);
+        buffer = ensureCapacity(maximumBytes, buffer, ENCODE_HEADER_BYTE_ARRAY_BYTES + data.length);
         buffer.put((byte) ZeroType.BYTE_ARRAY.getValue());
         buffer.putInt(data.length);
         buffer.put(data);
         return buffer;
     }
 
-    private static ByteBuffer encodeShortArray(ByteBuffer buffer, Collection<Short> data) {
+    private static ByteBuffer encodeShortArray(int maximumBytes, ByteBuffer buffer, Collection<Short> data) {
         checkCollection(data, "short array");
-        buffer = ensureCapacity(buffer, ENCODE_HEADER_NUMERIC_ARRAY_BYTES + SHORT_VALUE_BYTES * data.size());
+        buffer = ensureCapacity(maximumBytes, buffer,
+                ENCODE_HEADER_NUMERIC_ARRAY_BYTES + SHORT_VALUE_BYTES * data.size());
         buffer.put((byte) ZeroType.SHORT_ARRAY.getValue());
         buffer.putShort((short) data.size());
 
@@ -793,9 +910,10 @@ public final class ZeroUtility {
         return buffer;
     }
 
-    private static ByteBuffer encodeIntegerArray(ByteBuffer buffer, Collection<Integer> data) {
+    private static ByteBuffer encodeIntegerArray(int maximumBytes, ByteBuffer buffer, Collection<Integer> data) {
         checkCollection(data, "integer array");
-        buffer = ensureCapacity(buffer, ENCODE_HEADER_NUMERIC_ARRAY_BYTES + INTEGER_VALUE_BYTES * data.size());
+        buffer = ensureCapacity(maximumBytes, buffer,
+                ENCODE_HEADER_NUMERIC_ARRAY_BYTES + INTEGER_VALUE_BYTES * data.size());
         buffer.put((byte) ZeroType.INTEGER_ARRAY.getValue());
         buffer.putShort((short) data.size());
 
@@ -806,9 +924,10 @@ public final class ZeroUtility {
         return buffer;
     }
 
-    private static ByteBuffer encodeLongArray(ByteBuffer buffer, Collection<Long> data) {
+    private static ByteBuffer encodeLongArray(int maximumBytes, ByteBuffer buffer, Collection<Long> data) {
         checkCollection(data, "long array");
-        buffer = ensureCapacity(buffer, ENCODE_HEADER_NUMERIC_ARRAY_BYTES + LONG_VALUE_BYTES * data.size());
+        buffer = ensureCapacity(maximumBytes, buffer,
+                ENCODE_HEADER_NUMERIC_ARRAY_BYTES + LONG_VALUE_BYTES * data.size());
         buffer.put((byte) ZeroType.LONG_ARRAY.getValue());
         buffer.putShort((short) data.size());
 
@@ -819,9 +938,10 @@ public final class ZeroUtility {
         return buffer;
     }
 
-    private static ByteBuffer encodeFloatArray(ByteBuffer buffer, Collection<Float> data) {
+    private static ByteBuffer encodeFloatArray(int maximumBytes, ByteBuffer buffer, Collection<Float> data) {
         checkCollection(data, "float array");
-        buffer = ensureCapacity(buffer, ENCODE_HEADER_NUMERIC_ARRAY_BYTES + FLOAT_VALUE_BYTES * data.size());
+        buffer = ensureCapacity(maximumBytes, buffer,
+                ENCODE_HEADER_NUMERIC_ARRAY_BYTES + FLOAT_VALUE_BYTES * data.size());
         buffer.put((byte) ZeroType.FLOAT_ARRAY.getValue());
         buffer.putShort((short) data.size());
 
@@ -832,9 +952,10 @@ public final class ZeroUtility {
         return buffer;
     }
 
-    private static ByteBuffer encodeDoubleArray(ByteBuffer buffer, Collection<Double> data) {
+    private static ByteBuffer encodeDoubleArray(int maximumBytes, ByteBuffer buffer, Collection<Double> data) {
         checkCollection(data, "double array");
-        buffer = ensureCapacity(buffer, ENCODE_HEADER_NUMERIC_ARRAY_BYTES + DOUBLE_VALUE_BYTES * data.size());
+        buffer = ensureCapacity(maximumBytes, buffer,
+                ENCODE_HEADER_NUMERIC_ARRAY_BYTES + DOUBLE_VALUE_BYTES * data.size());
         buffer.put((byte) ZeroType.DOUBLE_ARRAY.getValue());
         buffer.putShort((short) data.size());
 
@@ -845,9 +966,9 @@ public final class ZeroUtility {
         return buffer;
     }
 
-    private static ByteBuffer encodeStringArray(ByteBuffer buffer, Collection<String> collection) {
+    private static ByteBuffer encodeStringArray(int maximumBytes, ByteBuffer buffer, Collection<String> collection) {
         checkCollection(collection, "string array");
-        buffer = ensureCapacity(buffer, ENCODE_HEADER_STRING_ARRAY_BYTES);
+        buffer = ensureCapacity(maximumBytes, buffer, ENCODE_HEADER_STRING_ARRAY_BYTES);
         buffer.put((byte) ZeroType.STRING_ARRAY.getValue());
         buffer.putShort((short) collection.size());
 
@@ -856,9 +977,9 @@ public final class ZeroUtility {
                 throw new IllegalArgumentException("String array items must not be null");
             }
             checkShortLength(item.length(), "string array item");
-            byte[] bytes = item.getBytes(StandardCharsets.UTF_8);
+            byte[] bytes = Utf8.encode(item);
             checkShortLength(bytes.length, "string array item");
-            buffer = ensureCapacity(buffer, STRING_LENGTH_BYTES + bytes.length);
+            buffer = ensureCapacity(maximumBytes, buffer, STRING_LENGTH_BYTES + bytes.length);
             buffer.putShort((short) bytes.length);
             buffer.put(bytes);
         }
@@ -866,33 +987,39 @@ public final class ZeroUtility {
         return buffer;
     }
 
-    private static ByteBuffer encodeZeroMapKey(ByteBuffer buffer, String key) {
+    private static ByteBuffer encodeZeroMapKey(int maximumBytes, ByteBuffer buffer, String key) {
         if (key == null) {
             throw new IllegalArgumentException("Map key must not be null");
         }
         checkShortLength(key.length(), "map key");
-        byte[] keyBytes = key.getBytes(StandardCharsets.UTF_8);
+        byte[] keyBytes = Utf8.encode(key);
         checkShortLength(keyBytes.length, "map key");
-        buffer = ensureCapacity(buffer, STRING_LENGTH_BYTES + keyBytes.length);
+        buffer = ensureCapacity(maximumBytes, buffer, STRING_LENGTH_BYTES + keyBytes.length);
         buffer.putShort((short) keyBytes.length);
         buffer.put(keyBytes);
         return buffer;
     }
 
-    private static ByteBuffer ensureCapacity(ByteBuffer buffer, int additionalBytes) {
+    private static ByteBuffer ensureCapacity(int maximumBytes, ByteBuffer buffer, int additionalBytes) {
         long required = (long) buffer.position() + additionalBytes;
-        if (additionalBytes < 0 || required > MAX_MESSAGE_BYTES) {
+        if (additionalBytes < 0 || required > maximumBytes) {
             throw new IllegalArgumentException("Encoded Zero payload exceeds maximum size");
         }
         if (buffer.remaining() < additionalBytes) {
             long doubled = (long) buffer.capacity() << BUFFER_GROWTH_SHIFT;
-            int newCapacity = (int) Math.min(MAX_MESSAGE_BYTES, Math.max(doubled, required));
+            int newCapacity = (int) Math.min(maximumBytes, Math.max(doubled, required));
             ByteBuffer newBuffer = ByteBuffer.allocate(newCapacity);
             buffer.flip();
             newBuffer.put(buffer);
             buffer = newBuffer;
         }
         return buffer;
+    }
+
+    private static void validateOutputBound(int maximumBytes) {
+        if (maximumBytes < COLLECTION_HEADER_BYTES || maximumBytes > MAX_MESSAGE_BYTES) {
+            throw new IllegalArgumentException("Invalid Zero output byte limit");
+        }
     }
 
     private static void validatePayload(byte[] binaries) {

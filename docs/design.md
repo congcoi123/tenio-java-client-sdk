@@ -4,9 +4,9 @@ The SDK reuses Common data serialization through its Java 7 source port. Its sta
 
 ## Connection ownership
 
-Each connection owns a generation, raw socket, reader, bounded stream writer and optional heartbeat. UDP owns separate socket/read/write workers and a separate generation. Shutdown closes the socket to interrupt blocked I/O and cancels owned tasks. A worker or keepalive factory from an old generation cannot send through a new connection.
+Each connection owns a generation, raw socket, reader, bounded stream writer and optional heartbeat. UDP owns separate socket/read/write workers and a separate generation. Shutdown closes the socket to interrupt blocked I/O and cancels owned tasks. A worker or keepalive factory from an old generation cannot send through or shut down a replacement. Final keepalive queue admission checks the originating task identity.
 
-Readers decode into a bounded event queue. Only the application event pump invokes listeners. Late events from superseded connections are discarded; messages already decoded before EOF on the current generation remain ordered before disconnect. Event overflow aborts the affected connection and retains terminal diagnostics instead of allowing unbounded memory growth.
+Readers decode into an event queue bounded by item count and total decoded serialized payload bytes, after packet transformations. Only the application event pump invokes listeners. Late payload and open events from superseded connections or UDP sockets are discarded; messages already decoded before EOF on the current generation remain ordered before disconnect. Event overflow aborts the affected connection and retains terminal diagnostics instead of allowing unbounded memory growth.
 
 Encoding occurs on the caller before queue admission so later mutation of the original container does not change an admitted packet. Writes occur on dedicated daemon workers. Queue rejection is distinct from server acknowledgement and UDP delivery. The SDK never silently retries an application mutation.
 
@@ -18,7 +18,7 @@ Transforms are selected explicitly to match the application server. Packet encry
 
 ## Named listeners and recovery
 
-Server listeners are configured independently of the SDK: Stream carries ordered TCP/TLS bytes, Message carries discrete WS/WSS messages, and Datagram carries unreliable UDP packets. The client selects an endpoint URI; policy and listener names stay server-side. The current player has one primary reliable connection, potentially accompanied by a Datagram association linked to an eligible named Stream or Message listener. Native JVM clients can open UDP alongside either; browser clients cannot open raw UDP sockets. The application supplies the companion port and authentication material. On recovery, a replacement reliable connection owns a new generation and any prior UDP registration is invalid; repeat registration only when the replacement offers a companion. The SDK does not assume a globally fixed UDP port.
+Server listeners are configured independently of the SDK: Stream carries ordered TCP/TLS bytes, Message carries discrete WS/WSS messages, and Datagram carries unreliable UDP packets. The client selects an endpoint URI; policy and listener names stay server-side. The current player has one primary reliable connection, potentially accompanied by a Datagram association linked to an eligible named Stream or Message listener. Native JVM clients can open UDP alongside either; browser clients cannot open raw UDP sockets. The application supplies the companion port and authentication material. Use both the initiating reliable and UDP generations when accepting a convey ID. On recovery, a replacement reliable connection owns a new generation and any prior UDP registration is invalid; repeat registration only when the replacement offers a companion. The SDK does not assume a globally fixed UDP port.
 
 ## Application boundary
 
@@ -26,6 +26,6 @@ Authentication, command codes, event names, heartbeat bodies, room requests and 
 
 The example-14 protocol intentionally exercises framework capabilities through public SDK methods. Server scheduling and monitoring remain server-owned features. The local SDK window is a client test tool, not a remote administration service.
 
-WebSocket writes enforce the current WebSocket provider's 1 MiB message limit before emitting any frame. The TenIO header counts toward that limit. Each fragment has its own mask and continuation framing, and a message write remains serialized with other data/control writes.
+WebSocket sends enforce the current provider's 1 MiB message limit before queue admission, without closing the healthy connection on an oversized request. The TenIO header counts toward that limit. Each fragment has its own mask and continuation framing, and a message write remains serialized with other data/control writes.
 
 The codec facade delegates to the source port described in [Common data reuse](common-data-port.md). DataMap/DataArray are convenience adapters; wire serialization is owned by the reused Common utilities.

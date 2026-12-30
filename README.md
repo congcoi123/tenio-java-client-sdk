@@ -147,7 +147,7 @@ SDK failures are reported through the calling API or the application's event lis
 
 `getLastError()` retains the most recent asynchronous failure. A UDP shutdown caused by an already-reported stream failure does not generate another `ERROR` for that same failure. `UDP_CLOSED` remains a lifecycle event and may also occur during a normal close, so its `getError()` can be null. Keep error reporting in the failure handler to avoid displaying the same exception again in each lifecycle handler.
 
-If the bounded callback queue overflows, the SDK closes the affected connection and replaces queued events with `EVENT_OVERFLOW` diagnostics. That overflow policy supersedes the normal event sequences above.
+If the callback queue count or byte budget overflows, the SDK closes the affected connection and replaces queued events with `EVENT_OVERFLOW` diagnostics. The byte budget counts serialized payload bytes after reversing transforms, not exact Java heap occupancy. A diagnostic from a retired generation cannot abort its replacement. That overflow policy supersedes the normal event sequences above.
 
 ## LibGDX integration
 
@@ -172,7 +172,7 @@ try {
 }
 ```
 
-`queued` means admitted to the local writer queue. It is not a delivery acknowledgement. A false result means local queue rejection, including capacity limits or a queue closed by a concurrent disconnect; the application decides whether to retry, replace or discard the request.
+`queued` means admitted to the local writer queue. It is not a delivery acknowledgement. A false result means local queue rejection, including capacity limits or a queue closed by a concurrent disconnect; the application decides whether to retry, replace or discard the request. A WebSocket message above its provider limit throws IOException before admission and does not close the connection.
 
 `sendCommand` copies the top-level fields and adds short `op`. This matches the example policy. A server using another `ClientCommandPolicy` should use `send()` with its own envelope. Command codes, login fields, heartbeat operations and recovery credentials belong to the application, not the transport protocol.
 
@@ -191,7 +191,7 @@ Received non-binary MessagePack arrays are represented as `DataArray`. Typed get
 | Connect and handshake timeout | 5,000 ms | `setConnectTimeoutMillis()`; OS DNS and socket writes have separate lifecycle behavior |
 | Packet bound | 1 MiB; maximum configurable 16 MiB; nesting depth 64 | `setMaximumPacketBytes()` |
 | Outbound admission | 128 queued messages and 4 MiB per transport; byte bound includes the active write | `setOutboundLimits()`; byte limit must accommodate the packet bound plus framing |
-| Callback queue | 512 events; no worker dispatches callbacks | `new TenioClient(capacity)` and regular `pollEvents(maximum)` |
+| Callback queue | 512 events and 16 MiB decoded serialized payload bytes; no worker dispatches callbacks | `new TenioClient(capacity, maximumEventBytes)` and regular `pollEvents(maximum)` |
 | Event overflow | Closes the affected connection; preserves bounded terminal diagnostics | Pump more often or increase the queue; inspect statistics |
 | Reconnect | Explicit, after disconnect/failure | Application retry policy using a fresh `connect()` |
 | Subscription | Explicit registration; duplicate listener registration is idempotent | `Subscription.remove()` or `removeEventListener()` |
@@ -226,6 +226,24 @@ Existing listener registration and event pumping remain explicit, with no annota
 | Optional primary-connection receive timeout uses reliable application messages | Configure a heartbeat over the current TCP/TLS or WS/WSS connection independently of UDP NAT maintenance. Provider control frames, UDP activity and server writes are not substitutes. Neither timer starts until requested by the application. |
 | Recovery, directory and state payloads are application-defined | Example 14 supplies adapters and serialization; the SDK does not assume a universal server application protocol. |
 
+### Datagram registration ownership
+
+Capture both generations before sending an authenticated application registration. Validate the response
+and apply the returned convey identifier to the captured owner:
+
+```java
+final long connectionId = client.getConnectionId();
+final long udpId = client.getUdpId();
+boolean queued = client.sendUdpRegistration(registration);
+// Later, after the application validates the registration response:
+client.setUdpConvey(connectionId, udpId, conveyId);
+```
+
+Check the send result before waiting for a response. The generation-aware setter refuses a closed
+or replaced socket. UDP messages and lifecycle events expose their originating socket through
+`ClientEvent.getUdpId()`. The older single-argument setter remains available for immediate,
+current-owner use; asynchronous or retained responses must use the exact initiating generations.
+
 ## Reliable connection heartbeat and UDP keepalive
 
 These are independent clocks. An application heartbeat over TCP/TLS or WS/WSS keeps the primary reliable connection active when the server enables the receive timeout; UDP keepalive refreshes the NAT mapping. UDP traffic, WebSocket control frames and server writes do not refresh the primary application-receive deadline.
@@ -252,6 +270,22 @@ client.startUdpKeepAlive(10000, new KeepAlivePayload() {
 Operation 12 is specific to example 14. The SDK never assumes a server heartbeat opcode. Factories run on daemon scheduler threads and must be fast and thread-safe. A null result skips one attempt. Stream attempts start after one interval; UDP attempts start immediately. Closing/replacing a connection cancels its tasks, and late factory results cannot be sent into a replacement connection. A reliable connection heartbeat factory failure closes that connection; a UDP factory failure reports an error and allows later UDP attempts. Restart the reliable connection heartbeat after successful recovery. The server may configure a new listener without a UDP companion. Obtain the UDP port from the application response for the recovered connection, then register with its fresh token/convey ID if offered. The previous UDP association cannot be reused.
 
 The example uses separate 5-second reliable and 10-second UDP heartbeats with a 30-second server-side primary-connection receive timeout. The server controls the timeout independently of the SDK.
+
+## Build verification
+
+Use JDK 17 for both independent Maven projects. The SDK's Maven test phase runs Java 7-compatible
+JUnit regressions for wire validation, exact UDP ownership, keepalive cancellation, callback overflow,
+WebSocket limits, byte budgets and state recovery. Checkstyle enforces explicit imports, braces,
+documented constants and source conventions. Javadoc warnings fail the package build.
+
+```sh
+mvn -f sdk/pom.xml -Dgpg.skip=true clean install
+mvn -f tools/pom.xml -Dgpg.skip=true clean verify
+python verification/check-showcase.py --artifact-only
+```
+
+Start Example 14 on a current TenIO server before running the eight real-server walkthroughs.
+The local unit tests do not require a separate server.
 
 ## Test clients
 

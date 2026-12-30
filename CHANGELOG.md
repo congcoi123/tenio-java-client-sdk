@@ -2,11 +2,16 @@
 
 ## Unreleased
 
+- Fence UDP events, registration results and worker shutdown by exact socket generation; keep heartbeat cancellation and stale callback diagnostics isolated from replacement transports.
+- Enforce WebSocket provider message size before queue admission and bound queued decoded payload bytes.
+- Reuse immutable codecs and per-socket buffers; preserve Common wire compatibility with strict Unicode, unique map keys and checked integer conversions.
+- Add Java 7-compatible loopback and codec regression suites, source conventions, license packaging and branch-limited CI.
+
 - Permit a native UDP companion on both TCP/TLS and WS/WSS when the current server listener is eligible. Keep fresh authenticated registration and per-connection ownership on replacement. Cover same- and cross-transport recovery in the showcase matrix.
 
 - Align the server compatibility guide and executable Example 14 verification matrix with TenIO Core 2.0.0, including named listeners, authenticated UDP association, recovery, reliable connection heartbeat and outbound backpressure. The showcase verifies Datagram eligibility on its named listeners and fresh association after recovery. The SDK retains its independent artifact version and standalone Java 7+ API.
 
-## 1.0.1 — 2026-12-08
+## 1.0.1 â€” 2026-12-08
 
 ### Serialization fixes
 

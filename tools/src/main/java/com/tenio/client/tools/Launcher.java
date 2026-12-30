@@ -1,7 +1,7 @@
 /*
 The MIT License
 
-Copyright (c) 2016-2026 kong <congcoi123@gmail.com>
+Copyright (c) 2016-2027 kong <congcoi123@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -31,7 +31,13 @@ import java.util.Arrays;
  */
 public final class Launcher {
 
+    /**
+     * Index of the tools entry-point selection argument.
+     */
     private static final int MODE_ARGUMENT_INDEX = 0;
+    /**
+     * Index of the first argument forwarded to the chosen tools entry point.
+     */
     private static final int ENTRY_POINT_ARGUMENT_START = MODE_ARGUMENT_INDEX + 1;
 
     private Launcher() {

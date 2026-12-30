@@ -1,7 +1,7 @@
 /*
 The MIT License
 
-Copyright (c) 2016-2026 kong <congcoi123@gmail.com>
+Copyright (c) 2016-2027 kong <congcoi123@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -24,12 +24,10 @@ THE SOFTWARE.
 
 package com.tenio.client.codec;
 
-import com.tenio.client.data.DataCollection;
 import com.tenio.client.data.zero.ZeroArray;
 import com.tenio.client.data.zero.ZeroMap;
 import com.tenio.client.data.zero.utility.ZeroUtility;
 import com.tenio.client.internal.ProtocolConstants;
-
 import java.io.IOException;
 import java.util.IdentityHashMap;
 
@@ -48,7 +46,7 @@ public final class ZeroCodec implements MessageCodec {
      * @param maximumBytes maximum encoded or decoded payload bytes
      */
     public ZeroCodec(int maximumBytes) {
-        if (maximumBytes < ProtocolConstants.MIN_PAYLOAD_BYTES) {
+        if (maximumBytes < ProtocolConstants.MIN_PAYLOAD_BYTES || maximumBytes > ProtocolConstants.MAX_PAYLOAD_BYTES) {
             throw new IllegalArgumentException("maximumBytes");
         }
         limit = maximumBytes;
@@ -65,8 +63,11 @@ public final class ZeroCodec implements MessageCodec {
     public byte[] encode(Object data) throws IOException {
         try {
             Object converted = CommonDataAdapter.toZero(data, 0, new IdentityHashMap<Object, Boolean>());
-            CodecSupport.require(converted instanceof ZeroMap || converted instanceof ZeroArray, "Expected Zero map or array");
-            byte[] bytes = ((DataCollection) converted).toBinaries();
+            CodecSupport.require(converted instanceof ZeroMap || converted instanceof ZeroArray,
+                    "Expected Zero map or array");
+            byte[] bytes = converted instanceof ZeroMap
+                    ? ZeroUtility.mapToBinaries((ZeroMap) converted, limit)
+                    : ZeroUtility.arrayToBinaries((ZeroArray) converted, limit);
             CodecSupport.require(bytes.length <= limit, "Payload limit exceeded");
             return bytes;
         } catch (RuntimeException failure) {

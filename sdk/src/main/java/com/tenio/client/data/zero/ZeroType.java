@@ -1,7 +1,7 @@
 /*
 The MIT License
 
-Copyright (c) 2016-2026 kong <congcoi123@gmail.com>
+Copyright (c) 2016-2027 kong <congcoi123@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -25,8 +25,6 @@ THE SOFTWARE.
 package com.tenio.client.data.zero;
 
 import java.util.Collection;
-import java.util.HashMap;
-import java.util.Map;
 
 /**
  * Self-definition data types.
@@ -124,12 +122,18 @@ public enum ZeroType {
      */
     ZERO_MAP(18);
 
-    // Reverse-lookup map for getting a type from a value
-    private static final Map<Integer, ZeroType> lookup = new HashMap<>();
+    /**
+     * Setup-time reverse lookup indexed by explicit wire tag; never changed after initialization.
+     */
+    private static final ZeroType[] BY_VALUE = new ZeroType[values().length];
 
     static {
-        for (ZeroType type : ZeroType.values()) {
-            lookup.put(type.getValue(), type);
+        for (ZeroType type : values()) {
+            int tag = type.getValue();
+            if (tag < 0 || tag >= BY_VALUE.length || BY_VALUE[tag] != null) {
+                throw new IllegalStateException("Duplicate or invalid wire tag: " + tag);
+            }
+            BY_VALUE[tag] = type;
         }
     }
 
@@ -146,7 +150,7 @@ public enum ZeroType {
      * @return the corresponding {@link ZeroType} if available, otherwise <code>null</code>
      */
     public static ZeroType getByValue(int value) {
-        return lookup.get(value);
+        return value >= 0 && value < BY_VALUE.length ? BY_VALUE[value] : null;
     }
 
     /**

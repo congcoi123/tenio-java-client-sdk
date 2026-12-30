@@ -21,6 +21,13 @@ SERVER_PACKAGE = "com/tenio/core/"
 def inspect_artifact(path):
     """Reject newer bytecode or bundled server classes; identify exact artifact contents."""
     with zipfile.ZipFile(path) as archive:
+        license_bytes = archive.read("META-INF/LICENSE").decode("utf-8").replace("\r\n", "\n")
+        expected_license = (ROOT / "LICENSE").read_text(encoding="utf-8").replace("\r\n", "\n")
+        if license_bytes.strip() != expected_license.strip():
+            raise ValueError(f"{path.name} has an incorrect first-party MIT license")
+        for notice in ("META-INF/NOTICE", "META-INF/licenses/msgpack-LICENSE.txt"):
+            if not archive.read(notice).strip():
+                raise ValueError(f"{path.name} lacks {notice}")
         classes = {}
         for name in archive.namelist():
             if not name.endswith(".class"):
@@ -55,6 +62,7 @@ def check_artifacts(sdk, tools):
         "toolsSha256": hashlib.sha256(tools.read_bytes()).hexdigest(),
         "java7BytecodeVerified": True,
         "bundledSdkVerified": True,
+        "licenseVerified": True,
     }
 
 
@@ -97,7 +105,7 @@ def main():
                                                      args.http, wire_format))
         report.update(status="passed", serverWalkthroughs=checks)
         print(json.dumps(report, indent=2))
-    except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired, zipfile.BadZipFile) as error:
+    except (OSError, KeyError, ValueError, RuntimeError, subprocess.TimeoutExpired, zipfile.BadZipFile) as error:
         print(f"SDK verification failed: {error}", file=sys.stderr)
         return 1
     return 0

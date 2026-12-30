@@ -1,7 +1,7 @@
 /*
 The MIT License
 
-Copyright (c) 2016-2026 kong <congcoi123@gmail.com>
+Copyright (c) 2016-2027 kong <congcoi123@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -34,7 +34,6 @@ import com.tenio.client.data.DataMap;
 import com.tenio.client.http.HttpClient;
 import com.tenio.client.state.RecoveryState;
 import com.tenio.client.state.ReplicatedStateView;
-
 import java.io.Closeable;
 import java.io.IOException;
 import java.net.HttpURLConnection;
@@ -49,33 +48,113 @@ import java.util.concurrent.TimeUnit;
  */
 public final class ShowcaseClient {
 
+    /**
+     * Index of the address argument.
+     */
     private static final int ADDRESS_ARGUMENT_INDEX = 0;
+    /**
+     * Index of the http argument.
+     */
     private static final int HTTP_ARGUMENT_INDEX = 1;
+    /**
+     * Index of the format argument.
+     */
     private static final int FORMAT_ARGUMENT_INDEX = 2;
-    /** Optional reliable endpoint for the recovery phase. */
+    /**
+     * Optional reliable endpoint for the recovery phase.
+     */
     private static final int RECOVERY_ARGUMENT_INDEX = 3;
+    /**
+     * Example 14 operation code for echo.
+     */
     private static final short COMMAND_ECHO = 1;
+    /**
+     * Example 14 operation code for create room.
+     */
     private static final short COMMAND_CREATE_ROOM = 2;
+    /**
+     * Example 14 operation code for join room.
+     */
     private static final short COMMAND_JOIN_ROOM = 3;
+    /**
+     * Example 14 operation code for room chat.
+     */
     private static final short COMMAND_ROOM_CHAT = 4;
+    /**
+     * Example 14 operation code for ready.
+     */
     private static final short COMMAND_READY = 5;
+    /**
+     * Example 14 operation code for list rooms.
+     */
     private static final short COMMAND_LIST_ROOMS = 6;
+    /**
+     * Example 14 operation code for state.
+     */
     private static final short COMMAND_STATE = 7;
+    /**
+     * Example 14 operation code for delivery.
+     */
     private static final short COMMAND_DELIVERY = 8;
+    /**
+     * Example 14 operation code for leave room.
+     */
     private static final short COMMAND_LEAVE_ROOM = 9;
+    /**
+     * Example 14 operation code for channel chat.
+     */
     private static final short COMMAND_CHANNEL_CHAT = 10;
+    /**
+     * Example 14 operation code for limits.
+     */
     private static final short COMMAND_LIMITS = 11;
+    /**
+     * Example 14 operation code for keepalive.
+     */
     private static final short COMMAND_KEEPALIVE = 12;
+    /**
+     * Unregistered Example 14 operation used to verify rejection.
+     */
     private static final short INVALID_COMMAND_CODE = 999;
+    /**
+     * Number of requests used by the Example 14 rate-limit probe.
+     */
     private static final int RATE_LIMIT_PROBE_REQUESTS = 12;
+    /**
+     * Minimum public room count expected in the showcase fixture.
+     */
     private static final int MIN_EXPECTED_PUBLIC_ROOMS = 2;
+    /**
+     * Payload length forcing a fragmented WebSocket message in the showcase.
+     */
     private static final int FRAGMENTED_WS_PAYLOAD_BYTES = 70000;
+    /**
+     * Scheduled tick timeout, in seconds.
+     */
     private static final int SCHEDULED_TICK_TIMEOUT_SECONDS = 5;
+    /**
+     * Scheduled tick retry, in milliseconds.
+     */
     private static final int SCHEDULED_TICK_RETRY_MILLIS = 50;
+    /**
+     * Connect timeout, in seconds.
+     */
     private static final int CONNECT_TIMEOUT_SECONDS = 8;
+    /**
+     * Response timeout, in seconds.
+     */
     private static final int RESPONSE_TIMEOUT_SECONDS = 8;
+    /**
+     * Event poll interval, in milliseconds.
+     */
     private static final int EVENT_POLL_INTERVAL_MILLIS = 2;
+    /**
+     * Stream heartbeat interval, in milliseconds.
+     */
     private static final int STREAM_HEARTBEAT_INTERVAL_MILLIS = 5000;
+    /**
+     * Udp keepalive interval, in milliseconds.
+     */
     private static final int UDP_KEEPALIVE_INTERVAL_MILLIS = 10000;
 
     private ShowcaseClient() {
@@ -89,10 +168,13 @@ public final class ShowcaseClient {
      * @throws Exception if command arguments, protocol checks or the walkthrough fail
      */
     public static void main(String[] args) throws Exception {
-        String address = args.length > ADDRESS_ARGUMENT_INDEX ? args[ADDRESS_ARGUMENT_INDEX] : ToolDefaults.SERVER_ADDRESS;
+        String address = args.length > ADDRESS_ARGUMENT_INDEX ? args[ADDRESS_ARGUMENT_INDEX]
+                : ToolDefaults.SERVER_ADDRESS;
         String http = args.length > HTTP_ARGUMENT_INDEX ? args[HTTP_ARGUMENT_INDEX] : ToolDefaults.HTTP_ADDRESS;
         WireFormat format =
-                args.length > FORMAT_ARGUMENT_INDEX && "msgpack".equals(args[FORMAT_ARGUMENT_INDEX]) ? WireFormat.MESSAGE_PACK : WireFormat.ZERO;
+                args.length > FORMAT_ARGUMENT_INDEX && "msgpack".equals(args[FORMAT_ARGUMENT_INDEX])
+                        ? WireFormat.MESSAGE_PACK
+                        : WireFormat.ZERO;
         String recoveryAddress = args.length > RECOVERY_ARGUMENT_INDEX ? args[RECOVERY_ARGUMENT_INDEX] : address;
         run(address, http, format, true, recoveryAddress);
         System.out.println(
@@ -194,9 +276,11 @@ public final class ShowcaseClient {
                 first.openUdp(welcome, name);
             }
             if (http != null && http.length() > 0) {
-                HttpClient.Response response = HttpClient.request("GET", URI.create(http), null, null, ToolDefaults.HTTP_TIMEOUT_MILLIS, ToolDefaults.MAX_HTTP_RESPONSE_BYTES);
+                HttpClient.Response response = HttpClient.request("GET", URI.create(http), null, null,
+                        ToolDefaults.HTTP_TIMEOUT_MILLIS, ToolDefaults.MAX_HTTP_RESPONSE_BYTES);
                 require(
-                        response.getStatus() == HttpURLConnection.HTTP_OK && response.getBodyAsUtf8().contains("PING PONG"),
+                        response.getStatus() == HttpURLConnection.HTTP_OK
+                                && response.getBodyAsUtf8().contains("PING PONG"),
                         "HTTP endpoint failed"
                 );
             }
@@ -258,7 +342,8 @@ public final class ShowcaseClient {
             first.command(COMMAND_LEAVE_ROOM, new DataMap());
             first.await("left");
             require(
-                    first.client.getStatistics().getSentPackets() > 0 && first.client.getStatistics().getReceivedPackets() > 0,
+                    first.client.getStatistics().getSentPackets() > 0
+                            && first.client.getStatistics().getReceivedPackets() > 0,
                     "Statistics not updated"
             );
         } finally {
@@ -273,6 +358,9 @@ public final class ShowcaseClient {
         }
     }
 
+    /**
+     * One showcase participant, retaining decoded events for bounded protocol assertions.
+     */
     private static final class Peer implements Closeable {
 
         final TenioClient client = new TenioClient();
@@ -371,6 +459,12 @@ public final class ShowcaseClient {
                 pump();
                 for (Iterator<ClientEvent> i = inbox.iterator(); i.hasNext(); ) {
                     ClientEvent e = i.next();
+                    if (e.getConnectionId() != client.getConnectionId()
+                            || (e.getTransport() == ClientEvent.Transport.UDP
+                            && e.getUdpId() != client.getUdpId())) {
+                        i.remove();
+                        continue;
+                    }
                     DataMap map = e.getMessage().getMap();
                     if (kind.equals(map.get("kind"))) {
                         i.remove();
@@ -396,10 +490,12 @@ public final class ShowcaseClient {
                 rejected = true;
             }
             require(rejected, "Datagram send was not rejected before authenticated registration");
+            long registrationConnection = client.getConnectionId();
+            long registrationSocket = client.getUdpId();
             require(client.sendUdpRegistration(new DataMap()
                     .putString("identity", identity)
                     .putString("udp-token", welcome.getString("udp-token"))), "UDP registration queue full");
-            client.setUdpConvey(await("udp-ready").getInteger("convey"));
+            client.setUdpConvey(registrationConnection, registrationSocket, await("udp-ready").getInteger("convey"));
             client.startUdpKeepAlive(
                     UDP_KEEPALIVE_INTERVAL_MILLIS,
                     new KeepAlivePayload() {

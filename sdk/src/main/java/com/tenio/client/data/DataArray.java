@@ -1,7 +1,7 @@
 /*
 The MIT License
 
-Copyright (c) 2016-2026 kong <congcoi123@gmail.com>
+Copyright (c) 2016-2027 kong <congcoi123@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -35,6 +35,7 @@ import java.util.List;
 public final class DataArray implements Iterable<Object> {
 
     private final List<Object> values = new ArrayList<>();
+    private final List<Object> readOnlyValues = Collections.unmodifiableList(values);
 
     /**
      * Creates an empty typed payload array.
@@ -82,7 +83,7 @@ public final class DataArray implements Iterable<Object> {
      * @return an iterator that does not support removal
      */
     public Iterator<Object> iterator() {
-        return Collections.unmodifiableList(values).iterator();
+        return readOnlyValues.iterator();
     }
 
     /**

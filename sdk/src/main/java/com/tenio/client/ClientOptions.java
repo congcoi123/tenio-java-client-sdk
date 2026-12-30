@@ -1,7 +1,7 @@
 /*
 The MIT License
 
-Copyright (c) 2016-2026 kong <congcoi123@gmail.com>
+Copyright (c) 2016-2027 kong <congcoi123@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -28,18 +28,29 @@ import com.tenio.client.codec.PacketCodec;
 import com.tenio.client.codec.PayloadTransform;
 import com.tenio.client.codec.WireFormat;
 import com.tenio.client.internal.ProtocolConstants;
-
-import javax.net.ssl.SSLSocketFactory;
 import java.net.URI;
+import javax.net.ssl.SSLSocketFactory;
 
 /**
  * Immutable per-connection settings. TLS uses the platform trust store and hostname verification.
  */
 public final class ClientOptions {
 
+    /**
+     * Default connect timeout, in milliseconds.
+     */
     private static final int DEFAULT_CONNECT_TIMEOUT_MILLIS = 5000;
+    /**
+     * Default maximum packet, in bytes.
+     */
     private static final int DEFAULT_MAXIMUM_PACKET_BYTES = 1024 * 1024;
+    /**
+     * Default queue capacity.
+     */
     private static final int DEFAULT_QUEUE_CAPACITY = 128;
+    /**
+     * Default maximum queued, in bytes.
+     */
     private static final int DEFAULT_MAXIMUM_QUEUED_BYTES = 4 * 1024 * 1024;
 
 

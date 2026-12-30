@@ -1,7 +1,7 @@
 /*
 The MIT License
 
-Copyright (c) 2016-2026 kong <congcoi123@gmail.com>
+Copyright (c) 2016-2027 kong <congcoi123@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -42,6 +42,7 @@ import java.util.Set;
 public final class DataMap {
 
     private final Map<String, Object> values = new LinkedHashMap<>();
+    private final Set<String> keys = Collections.unmodifiableSet(values.keySet());
 
     /**
      * Creates an empty typed payload map.
@@ -207,7 +208,7 @@ public final class DataMap {
      * @return an unmodifiable live view of field names
      */
     public Set<String> getKeys() {
-        return Collections.unmodifiableSet(values.keySet());
+        return keys;
     }
 
     /**

@@ -1,7 +1,7 @@
 /*
 The MIT License
 
-Copyright (c) 2016-2026 kong <congcoi123@gmail.com>
+Copyright (c) 2016-2027 kong <congcoi123@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -85,8 +85,14 @@ public final class RecoveryState {
      * @param protocol application adapter defining the recovery handshake fields
      * @return the application-defined handshake map
      */
-    public synchronized DataMap createRequest(Protocol protocol) {
-        return protocol.createRequest(identity, token, acknowledged);
+    public DataMap createRequest(Protocol protocol) {
+        final String currentToken;
+        final long currentSequence;
+        synchronized (this) {
+            currentToken = token;
+            currentSequence = acknowledged;
+        }
+        return protocol.createRequest(identity, currentToken, currentSequence);
     }
 
     /**

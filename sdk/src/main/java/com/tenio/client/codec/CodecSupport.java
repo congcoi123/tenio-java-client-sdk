@@ -1,7 +1,7 @@
 /*
 The MIT License
 
-Copyright (c) 2016-2026 kong <congcoi123@gmail.com>
+Copyright (c) 2016-2027 kong <congcoi123@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -29,8 +29,14 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.util.IdentityHashMap;
 
+/**
+ * Shared codec validation, cycle detection and bounded output helpers.
+ */
 final class CodecSupport {
 
+    /**
+     * Maximum nested collection/value depth permitted by the wire codec.
+     */
     private static final int MAX_NESTING_DEPTH = 64;
 
     static void require(boolean value, String message) throws IOException {
@@ -45,6 +51,9 @@ final class CodecSupport {
         visiting.put(value, Boolean.TRUE);
     }
 
+    /**
+     * Output stream admitting only bytes within the configured payload bound.
+     */
     static final class Output extends OutputStream {
         final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         final int maximum;

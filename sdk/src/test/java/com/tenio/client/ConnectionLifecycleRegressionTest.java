@@ -127,7 +127,7 @@ public class ConnectionLifecycleRegressionTest {
                 DatagramPacket request = new DatagramPacket(new byte[TEST_PAYLOAD_BYTES], TEST_PAYLOAD_BYTES);
                 datagram.receive(request);
                 byte[] response = new PacketCodec(TEST_PAYLOAD_BYTES).encode(
-                        new Message(new DataMap().putInteger("convey", 13), WireFormat.ZERO), false);
+                        new Message(new DataMap().putInteger("routing", 13), WireFormat.ZERO), false);
                 datagram.send(new DatagramPacket(response, response.length, request.getSocketAddress()));
                 awaitPackets(client, 1);
                 client.closeUdp();
@@ -137,7 +137,7 @@ public class ConnectionLifecycleRegressionTest {
                 client.pollEvents(100);
                 assertTrue("Stale datagram reached replacement callback", messages.isEmpty());
                 try {
-                    client.setUdpConvey(connection, first, 13);
+                    client.setUdpRoutingId(connection, first, 13);
                     fail("Stale UDP registration accepted");
                 } catch (IllegalStateException expected) {
                     assertEquals(replacement, client.getUdpId());
@@ -148,7 +148,7 @@ public class ConnectionLifecycleRegressionTest {
                 } catch (IllegalStateException expected) {
                     assertTrue(client.isConnected());
                 }
-                client.setUdpConvey(connection, replacement, 14);
+                client.setUdpRoutingId(connection, replacement, 14);
                 assertTrue(client.sendUdp(new DataMap().putInteger("value", 1)));
                 assertTrue(client.isConnected());
             }

@@ -78,7 +78,7 @@ public final class TenioClient implements Closeable {
     /**
      * Sentinel for a UDP association that has not been authenticated.
      */
-    private static final int UNREGISTERED_CONVEY_ID = -1;
+    private static final int UNREGISTERED_ROUTING_ID = -1;
     /**
      * Socket read timeout value disabling the connection-handshake deadline after admission.
      */
@@ -485,7 +485,7 @@ public final class TenioClient implements Closeable {
         Connection c = connected();
         synchronized (lifecycle) {
             Udp u = c.udp;
-            if (c.closed || u == null || u.closed || u.convey < 0) {
+            if (c.closed || u == null || u.closed || u.routingId < 0) {
                 throw new IllegalStateException("UDP is not registered");
             }
             if (u.keepAlive != null) {
@@ -590,8 +590,8 @@ public final class TenioClient implements Closeable {
     }
 
     /**
-     * Wraps the registration body in the default core d field and queues it without a convey ID. The
-     * application must validate the server response, then call setUdpConvey. Custom UDP policies use
+     * Wraps the registration body in the default core d field and queues it without a routing ID. The
+     * application must validate the server response, then call setUdpRoutingId. Custom UDP policies use
      * sendUdpRaw instead.
      *
      * @param registration application registration body; the default core d wrapper is added
@@ -605,16 +605,16 @@ public final class TenioClient implements Closeable {
     }
 
     /**
-     * Selects the convey ID returned by successful application registration for the current UDP
+     * Selects the routing ID returned by successful application registration for the current UDP
      * socket. This does not perform or authenticate registration itself. Discard registration
      * replies from superseded connections and sockets. Use the generation-aware overload for a
      * registration response saved or handled asynchronously.
      *
-     * @param value value to store or configure; see the method contract for accepted types
+     * @param routingId authenticated, nonnegative routing identifier
      */
-    public void setUdpConvey(int value) {
-        if (value < 0) {
-            throw new IllegalArgumentException("convey");
+    public void setUdpRoutingId(int routingId) {
+        if (routingId < 0) {
+            throw new IllegalArgumentException("routingId");
         }
         ClientEvent callback = callbackEvent.get();
         Connection c = connected();
@@ -622,7 +622,7 @@ public final class TenioClient implements Closeable {
         long expectedConnection = callback == null ? c.id : callback.getConnectionId();
         long expectedUdp = callback != null && callback.getTransport() == ClientEvent.Transport.UDP
                 ? callback.getUdpId() : u == null ? 0 : u.id;
-        setUdpConvey(expectedConnection, expectedUdp, value);
+        setUdpRoutingId(expectedConnection, expectedUdp, routingId);
     }
 
     /**
@@ -632,14 +632,14 @@ public final class TenioClient implements Closeable {
      *
      * @param connectionId expected reliable connection generation
      * @param udpId expected UDP socket generation
-     * @param value authenticated, nonnegative convey identifier
+     * @param routingId authenticated, nonnegative routing identifier
      * @throws IllegalStateException if the registration owner has closed or changed
-     * @throws IllegalArgumentException if the convey identifier is negative
+     * @throws IllegalArgumentException if the routing identifier is negative
      * @since 1.0.1
      */
-    public void setUdpConvey(long connectionId, long udpId, int value) {
-        if (value < 0) {
-            throw new IllegalArgumentException("convey");
+    public void setUdpRoutingId(long connectionId, long udpId, int routingId) {
+        if (routingId < 0) {
+            throw new IllegalArgumentException("routingId");
         }
         synchronized (lifecycle) {
             Connection c = active;
@@ -648,13 +648,13 @@ public final class TenioClient implements Closeable {
                     || u == null || u.closed || u.id != udpId) {
                 throw new IllegalStateException("UDP registration owner changed");
             }
-            u.convey = value;
+            u.routingId = routingId;
         }
     }
 
     /**
      * Queues an application datagram wrapped with integer u and nested d fields using the registered
-     * convey ID. Delivery, ordering and acknowledgement are not guaranteed by UDP.
+     * routing ID. Delivery, ordering and acknowledgement are not guaranteed by UDP.
      *
      * @param data SDK map/array or a ported Common container matching the wire format
      * @return true if queued locally; false on UDP writer backpressure
@@ -664,10 +664,10 @@ public final class TenioClient implements Closeable {
     public boolean sendUdp(Object data) throws IOException {
         Connection c = connected();
         Udp u = c.udp;
-        if (u == null || u.closed || u.convey < 0) {
+        if (u == null || u.closed || u.routingId < 0) {
             throw new IllegalStateException("UDP registration is incomplete");
         }
-        return enqueueUdp(c, u, new DataMap().putInteger("u", u.convey).put("d", data));
+        return enqueueUdp(c, u, new DataMap().putInteger("u", u.routingId).put("d", data));
     }
 
     /**
@@ -1082,7 +1082,7 @@ public final class TenioClient implements Closeable {
         final WriteQueue writes;
         KeepAliveTask keepAlive;
         volatile boolean closed;
-        volatile int convey = UNREGISTERED_CONVEY_ID;
+        volatile int routingId = UNREGISTERED_ROUTING_ID;
         volatile Thread writer;
 
         Udp(Connection c, String host, int port, long id) throws IOException {
@@ -1230,7 +1230,7 @@ public final class TenioClient implements Closeable {
                 }
                 byte[] bytes = udp == null
                         ? encodeReliable(connection, data, connection.options.format)
-                        : encodeUdp(connection, new DataMap().putInteger("u", udp.convey).put("d", data));
+                        : encodeUdp(connection, new DataMap().putInteger("u", udp.routingId).put("d", data));
                 synchronized (lifecycle) {
                     if (!ownsKeepAlive()) {
                         return;

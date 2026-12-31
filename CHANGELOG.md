@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Rename UDP convey selection to `setUdpRoutingId`, and the tools command to `udp-routing-id`. Example 14 returns `routing`; the transport envelope keeps its integer `u` field and nested `d` payload.
+
 - Fence UDP events, registration results and worker shutdown by exact socket generation; keep heartbeat cancellation and stale callback diagnostics isolated from replacement transports.
 - Enforce WebSocket provider message size before queue admission and bound queued decoded payload bytes.
 - Reuse immutable codecs and per-socket buffers; preserve Common wire compatibility with strict Unicode, unique map keys and checked integer conversions.

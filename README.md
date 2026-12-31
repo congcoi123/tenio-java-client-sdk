@@ -229,14 +229,16 @@ Existing listener registration and event pumping remain explicit, with no annota
 ### Datagram registration ownership
 
 Capture both generations before sending an authenticated application registration. Validate the response
-and apply the returned convey identifier to the captured owner:
+and apply the returned routing identifier to the captured owner. Example 14 returns the
+application field `routing`, while ordinary associated UDP packets retain the integer `u`
+and nested payload `d` fields:
 
 ```java
 final long connectionId = client.getConnectionId();
 final long udpId = client.getUdpId();
 boolean queued = client.sendUdpRegistration(registration);
 // Later, after the application validates the registration response:
-client.setUdpConvey(connectionId, udpId, conveyId);
+client.setUdpRoutingId(connectionId, udpId, routingId);
 ```
 
 Check the send result before waiting for a response. The generation-aware setter refuses a closed
@@ -258,7 +260,7 @@ client.startHeartbeat(5000, new KeepAlivePayload() {
   }
 });
 
-// After opening UDP, validating the registration reply and setting its convey ID:
+// After opening UDP, validating the registration reply and setting its routing ID:
 client.startUdpKeepAlive(10000, new KeepAlivePayload() {
   @Override
   public Object create() {
@@ -267,7 +269,7 @@ client.startUdpKeepAlive(10000, new KeepAlivePayload() {
 });
 ```
 
-Operation 12 is specific to example 14. The SDK never assumes a server heartbeat opcode. Factories run on daemon scheduler threads and must be fast and thread-safe. A null result skips one attempt. Stream attempts start after one interval; UDP attempts start immediately. Closing/replacing a connection cancels its tasks, and late factory results cannot be sent into a replacement connection. A reliable connection heartbeat factory failure closes that connection; a UDP factory failure reports an error and allows later UDP attempts. Restart the reliable connection heartbeat after successful recovery. The server may configure a new listener without a UDP companion. Obtain the UDP port from the application response for the recovered connection, then register with its fresh token/convey ID if offered. The previous UDP association cannot be reused.
+Operation 12 is specific to example 14. The SDK never assumes a server heartbeat opcode. Factories run on daemon scheduler threads and must be fast and thread-safe. A null result skips one attempt. Stream attempts start after one interval; UDP attempts start immediately. Closing/replacing a connection cancels its tasks, and late factory results cannot be sent into a replacement connection. A reliable connection heartbeat factory failure closes that connection; a UDP factory failure reports an error and allows later UDP attempts. Restart the reliable connection heartbeat after successful recovery. The server may configure a new listener without a UDP companion. Obtain the UDP port from the application response for the recovered connection, then register with its fresh token/routing ID if offered. The previous UDP association cannot be reused.
 
 The example uses separate 5-second reliable and 10-second UDP heartbeats with a 30-second server-side primary-connection receive timeout. The server controls the timeout independently of the SDK.
 

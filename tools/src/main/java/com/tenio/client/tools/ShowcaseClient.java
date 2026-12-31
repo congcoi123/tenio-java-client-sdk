@@ -495,7 +495,8 @@ public final class ShowcaseClient {
             require(client.sendUdpRegistration(new DataMap()
                     .putString("identity", identity)
                     .putString("udp-token", welcome.getString("udp-token"))), "UDP registration queue full");
-            client.setUdpConvey(registrationConnection, registrationSocket, await("udp-ready").getInteger("convey"));
+            client.setUdpRoutingId(registrationConnection, registrationSocket,
+                    await("udp-ready").getInteger("routing"));
             client.startUdpKeepAlive(
                     UDP_KEEPALIVE_INTERVAL_MILLIS,
                     new KeepAlivePayload() {

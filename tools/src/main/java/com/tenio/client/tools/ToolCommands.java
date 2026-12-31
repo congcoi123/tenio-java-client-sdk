@@ -100,7 +100,7 @@ public final class ToolCommands {
                 + "login <name> [field=name] (showcase convention)\n"
                 + "send <key:type=value> ...\n"
                 + "command <short-code> <key:type=value> ...\n"
-                + "udp-open <host> <port> | udp-register <fields> | udp-convey <id> (same registration owner)\n"
+                + "udp-open <host> <port> | udp-register <fields> | udp-routing-id <id> (same registration owner)\n"
                 + "udp-send <fields> | udp-close | disconnect | stats | clear | help | quit\n"
                 + "http <http(s)://host:port/path>\n"
                 + "Types: string, boolean, byte, short, int, long, float, double, null, hex\n"
@@ -286,13 +286,13 @@ public final class ToolCommands {
             }
             return admitted(queued);
         }
-        if ("udp-convey".equals(command)) {
+        if ("udp-routing-id".equals(command)) {
             require(words.size() == ONE_ARGUMENT_WORD_COUNT);
             require(registrationConnection > 0 && registrationSocket > 0);
-            client.setUdpConvey(registrationConnection, registrationSocket,
+            client.setUdpRoutingId(registrationConnection, registrationSocket,
                     Integer.parseInt(words.get(FIRST_ARGUMENT_INDEX)));
             resetRegistration();
-            return "UDP convey selected";
+            return "UDP routing ID selected";
         }
         if ("udp-send".equals(command)) {
             return admitted(client.sendUdp(fields(words, FIRST_ARGUMENT_INDEX)));

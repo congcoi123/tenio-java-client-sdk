@@ -71,16 +71,16 @@ public class ToolCommandsRegressionTest {
     }
 
     /**
-     * A convey ID cannot be selected without a previously admitted registration request.
+     * A routing ID cannot be selected without a previously admitted registration request.
      *
      * @throws Exception if the command interpreter fails outside the expected validation error
      */
     @Test
-    public void conveyRequiresPendingRegistrationOwner() throws Exception {
+    public void routingIdRequiresPendingRegistrationOwner() throws Exception {
         try (TenioClient client = new TenioClient()) {
             try {
-                new ToolCommands(client).execute("udp-convey 17");
-                fail("Selected a convey without a registration");
+                new ToolCommands(client).execute("udp-routing-id 17");
+                fail("Selected a routing ID without a registration");
             } catch (IllegalArgumentException expected) {
                 assertTrue(expected.getMessage().contains("Invalid arguments"));
             }

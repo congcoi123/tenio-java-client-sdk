@@ -37,14 +37,17 @@ public final class ReplicatedStateView {
     private static final long NO_REVISION = -1L;
 
 
-    private DataMap values = new DataMap();
-    private long revision = NO_REVISION;
-    private boolean needsSnapshot = true;
+    private DataMap values;
+    private long revision;
+    private boolean needsSnapshot;
 
     /**
      * Creates an empty state mirror requiring an initial snapshot.
      */
     public ReplicatedStateView() {
+        this.values = new DataMap();
+        this.revision = NO_REVISION;
+        this.needsSnapshot = true;
     }
 
     private static DataMap copy(DataMap source) {

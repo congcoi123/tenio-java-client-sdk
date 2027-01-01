@@ -55,10 +55,11 @@ final class CodecSupport {
      * Output stream admitting only bytes within the configured payload bound.
      */
     static final class Output extends OutputStream {
-        final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        final ByteArrayOutputStream bytes;
         final int maximum;
 
         Output(int maximum) {
+            this.bytes = new ByteArrayOutputStream();
             this.maximum = maximum;
         }
 

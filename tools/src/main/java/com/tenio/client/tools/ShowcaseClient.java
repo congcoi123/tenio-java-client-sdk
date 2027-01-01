@@ -363,14 +363,17 @@ public final class ShowcaseClient {
      */
     private static final class Peer implements Closeable {
 
-        final TenioClient client = new TenioClient();
+        final TenioClient client;
         String address;
         final WireFormat format;
-        final List<ClientEvent> inbox = new ArrayList<>();
-        final List<Throwable> errors = new ArrayList<>();
+        final List<ClientEvent> inbox;
+        final List<Throwable> errors;
         boolean connected;
 
         Peer(String address, WireFormat format) {
+            this.client = new TenioClient();
+            this.inbox = new ArrayList<>();
+            this.errors = new ArrayList<>();
             this.address = address;
             this.format = format;
             client.addEventListener(

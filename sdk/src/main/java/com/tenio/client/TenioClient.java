@@ -89,22 +89,21 @@ public final class TenioClient implements Closeable {
     private static final int DEFAULT_MAXIMUM_EVENT_BYTES = ProtocolConstants.MAX_PAYLOAD_BYTES;
 
 
-    private final Object lifecycle = new Object();
+    private final Object lifecycle;
     private final ArrayBlockingQueue<ClientEvent> events;
     private final int maximumEventBytes;
     private long queuedEventBytes;
-    private final EnumMap<ClientEvent.Type, CopyOnWriteArrayList<ClientListener>> listeners =
-                new EnumMap<>(ClientEvent.Type.class);
-    private final AtomicBoolean polling = new AtomicBoolean();
-    private final ThreadLocal<ClientEvent> callbackEvent = new ThreadLocal<ClientEvent>();
-    private final AtomicLong ids = new AtomicLong();
-    private final AtomicLong udpIds = new AtomicLong();
-    private final AtomicLong receivedPackets = new AtomicLong(),
-            sentPackets = new AtomicLong(),
-            receivedBytes = new AtomicLong(),
-            sentBytes = new AtomicLong(),
-            rejected = new AtomicLong(),
-            overflows = new AtomicLong();
+    private final EnumMap<ClientEvent.Type, CopyOnWriteArrayList<ClientListener>> listeners;
+    private final AtomicBoolean polling;
+    private final ThreadLocal<ClientEvent> callbackEvent;
+    private final AtomicLong ids;
+    private final AtomicLong udpIds;
+    private final AtomicLong receivedPackets,
+            sentPackets,
+            receivedBytes,
+            sentBytes,
+            rejected,
+            overflows;
     private volatile Connection active;
     private volatile boolean disposed;
     private volatile Throwable lastError;
@@ -138,6 +137,18 @@ public final class TenioClient implements Closeable {
      * @since 1.0.1
      */
     public TenioClient(int eventCapacity, int maximumEventBytes) {
+        this.lifecycle = new Object();
+        this.listeners = new EnumMap<>(ClientEvent.Type.class);
+        this.polling = new AtomicBoolean();
+        this.callbackEvent = new ThreadLocal<ClientEvent>();
+        this.ids = new AtomicLong();
+        this.udpIds = new AtomicLong();
+        this.receivedPackets = new AtomicLong();
+        this.sentPackets = new AtomicLong();
+        this.receivedBytes = new AtomicLong();
+        this.sentBytes = new AtomicLong();
+        this.rejected = new AtomicLong();
+        this.overflows = new AtomicLong();
         if (eventCapacity < MINIMUM_EVENT_CAPACITY || maximumEventBytes < 1) {
             throw new IllegalArgumentException("Invalid event admission limits");
         }
@@ -1082,10 +1093,11 @@ public final class TenioClient implements Closeable {
         final WriteQueue writes;
         KeepAliveTask keepAlive;
         volatile boolean closed;
-        volatile int routingId = UNREGISTERED_ROUTING_ID;
+        volatile int routingId;
         volatile Thread writer;
 
         Udp(Connection c, String host, int port, long id) throws IOException {
+            this.routingId = UNREGISTERED_ROUTING_ID;
             this.id = id;
             if (port < 1 || port > ProtocolConstants.MAX_PORT) {
                 throw new IllegalArgumentException("UDP port");

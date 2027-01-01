@@ -31,6 +31,13 @@
             <property name="allowedAnnotations" value="Override"/>
         </module>
         <module name="NeedBraces"/>
+        <module name="MatchXpath">
+            <property name="query"
+                      value="//CLASS_DEF/OBJBLOCK/VARIABLE_DEF[ASSIGN and not(MODIFIERS/LITERAL_STATIC)] |
+                             //ENUM_DEF/OBJBLOCK/VARIABLE_DEF[ASSIGN and not(MODIFIERS/LITERAL_STATIC)] |
+                             //CLASS_DEF/OBJBLOCK/INSTANCE_INIT | //ENUM_DEF/OBJBLOCK/INSTANCE_INIT"/>
+            <message key="matchxpath.match" value="Initialize named-class instance state in the constructor."/>
+        </module>
         <module name="OneTopLevelClass"/>
         <module name="MagicNumber">
             <property name="ignoreNumbers" value="-1,0,1"/>

@@ -97,33 +97,42 @@ public final class DesktopClient {
      */
     private static final int MAX_OUTPUT_CHARACTERS = 64 * 1024;
 
-    private final TenioClient client = new TenioClient();
-    private final ToolCommands commands = new ToolCommands(client);
-    private final JFrame frame = new JFrame("TenIO Client SDK");
-    private final JTextArea output = new JTextArea();
-    private final JTextField input = new JTextField();
-    private final DefaultTableModel statistics = new DefaultTableModel(new Object[]{"Metric", "Value"}, 0) {
-        private static final long serialVersionUID = 5919009749205649289L;
-
-        public boolean isCellEditable(int r, int c) {
-            return false;
-        }
-    };
-    private final ExecutorService worker = Executors.newSingleThreadExecutor(
-            new ThreadFactory() {
-                public Thread newThread(Runnable r) {
-                    Thread t = new Thread(r, "tenio-debug-commands");
-                    t.setDaemon(true);
-                    return t;
-                }
-            }
-    );
-    private final List<String> history = new ArrayList<>();
+    private final TenioClient client;
+    private final ToolCommands commands;
+    private final JFrame frame;
+    private final JTextArea output;
+    private final JTextField input;
+    private final DefaultTableModel statistics;
+    private final ExecutorService worker;
+    private final List<String> history;
     private int position;
-    private String draft = "";
+    private String draft;
     private Timer timer;
 
     private DesktopClient() {
+        this.client = new TenioClient();
+        this.commands = new ToolCommands(client);
+        this.frame = new JFrame("TenIO Client SDK");
+        this.output = new JTextArea();
+        this.input = new JTextField();
+        this.statistics = new DefaultTableModel(new Object[]{"Metric", "Value"}, 0) {
+            private static final long serialVersionUID = 5919009749205649289L;
+
+            public boolean isCellEditable(int r, int c) {
+                return false;
+            }
+        };
+        this.worker = Executors.newSingleThreadExecutor(
+                new ThreadFactory() {
+                    public Thread newThread(Runnable r) {
+                        Thread t = new Thread(r, "tenio-debug-commands");
+                        t.setDaemon(true);
+                        return t;
+                    }
+                }
+        );
+        this.history = new ArrayList<>();
+        this.draft = "";
     }
 
     /**

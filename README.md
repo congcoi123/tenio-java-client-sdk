@@ -278,7 +278,7 @@ The example uses separate 5-second reliable and 10-second UDP heartbeats with a 
 Use JDK 17 for both independent Maven projects. The SDK's Maven test phase runs Java 7-compatible
 JUnit regressions for wire validation, exact UDP ownership, keepalive cancellation, callback overflow,
 WebSocket limits, byte budgets and state recovery. Checkstyle enforces explicit imports, braces,
-documented constants and source conventions. Javadoc warnings fail the package build.
+documented constants and constructor-based instance initialization in named classes. Javadoc warnings fail the package build.
 
 ```sh
 mvn -f sdk/pom.xml -Dgpg.skip=true clean install

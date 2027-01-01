@@ -95,16 +95,22 @@ public final class ClientOptions {
     public static final class Builder {
 
         private final URI address;
-        private WireFormat format = WireFormat.ZERO;
-        private int timeout = DEFAULT_CONNECT_TIMEOUT_MILLIS,
-                packet = DEFAULT_MAXIMUM_PACKET_BYTES,
-                queue = DEFAULT_QUEUE_CAPACITY,
-                bytes = DEFAULT_MAXIMUM_QUEUED_BYTES,
+        private WireFormat format;
+        private int timeout,
+                packet,
+                queue,
+                bytes,
                 threshold;
         private PayloadTransform compressor, encryptor;
-        private SSLSocketFactory ssl = (SSLSocketFactory) SSLSocketFactory.getDefault();
+        private SSLSocketFactory ssl;
 
         private Builder(String text) {
+            this.format = WireFormat.ZERO;
+            this.timeout = DEFAULT_CONNECT_TIMEOUT_MILLIS;
+            this.packet = DEFAULT_MAXIMUM_PACKET_BYTES;
+            this.queue = DEFAULT_QUEUE_CAPACITY;
+            this.bytes = DEFAULT_MAXIMUM_QUEUED_BYTES;
+            this.ssl = (SSLSocketFactory) SSLSocketFactory.getDefault();
             address = URI.create(text);
         }
 

@@ -239,10 +239,10 @@ public final class WebSocketConnection {
 
     private final DataInputStream input;
     private final DataOutputStream output;
-    private final byte[] mask = new byte[MASK_KEY_BYTES];
-    private final byte[] writeBuffer = new byte[WRITE_BUFFER_BYTES];
+    private final byte[] mask;
+    private final byte[] writeBuffer;
     private final int maximum;
-    private final SecureRandom random = new SecureRandom();
+    private final SecureRandom random;
 
     /**
      * Creates a bounded WebSocket transport over already connected streams.
@@ -252,6 +252,9 @@ public final class WebSocketConnection {
      * @param maximum maximum encoded/decoded message size in bytes
      */
     public WebSocketConnection(InputStream in, OutputStream out, int maximum) {
+        this.mask = new byte[MASK_KEY_BYTES];
+        this.writeBuffer = new byte[WRITE_BUFFER_BYTES];
+        this.random = new SecureRandom();
         input = new DataInputStream(in);
         output = new DataOutputStream(out);
         this.maximum = maximum;

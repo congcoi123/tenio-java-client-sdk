@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Initialize named SDK and tools instance fields in constructors, and enforce the convention through shared Checkstyle without changing the Java 7 contract.
+
 - Rename UDP convey selection to `setUdpRoutingId`, and the tools command to `udp-routing-id`. Example 14 returns `routing`; the transport envelope keeps its integer `u` field and nested `d` payload.
 
 - Fence UDP events, registration results and worker shutdown by exact socket generation; keep heartbeat cancellation and stale callback diagnostics isolated from replacement transports.

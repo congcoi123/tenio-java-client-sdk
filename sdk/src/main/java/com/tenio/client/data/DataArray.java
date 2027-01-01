@@ -34,13 +34,15 @@ import java.util.List;
  */
 public final class DataArray implements Iterable<Object> {
 
-    private final List<Object> values = new ArrayList<>();
-    private final List<Object> readOnlyValues = Collections.unmodifiableList(values);
+    private final List<Object> values;
+    private final List<Object> readOnlyValues;
 
     /**
      * Creates an empty typed payload array.
      */
     public DataArray() {
+        this.values = new ArrayList<>();
+        this.readOnlyValues = Collections.unmodifiableList(values);
     }
 
     /**

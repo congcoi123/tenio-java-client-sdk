@@ -41,13 +41,15 @@ import java.util.Set;
  */
 public final class DataMap {
 
-    private final Map<String, Object> values = new LinkedHashMap<>();
-    private final Set<String> keys = Collections.unmodifiableSet(values.keySet());
+    private final Map<String, Object> values;
+    private final Set<String> keys;
 
     /**
      * Creates an empty typed payload map.
      */
     public DataMap() {
+        this.values = new LinkedHashMap<>();
+        this.keys = Collections.unmodifiableSet(values.keySet());
     }
 
     /**

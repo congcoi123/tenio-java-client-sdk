@@ -315,6 +315,10 @@ clear
 
 Typed fields use `key:type=value`; supported types are `string`, `boolean`, `byte`, `short`, `int`, `long`, `float`, `double`, `null`, and `hex`. `help` lists UDP setup and raw send commands. The finite walkthrough below handles credential-based registration and recovery programmatically without printing tokens.
 
+Server admission is independent of the SDK. With default built-in Stream and Message listeners, TenIO sizes the listener-local physical cap from the configured Player target plus effective concurrent admissions (capped at 65,535). The shared Player and per-IP limits are separate. A physical or pre-registration IP refusal can close before an application reply; a registered connection may receive a final application-defined refusal. Treat early closure as a connection failure, not a successful login or a specific Player-capacity error; apply bounded reconnect backoff. No new client fields or wire-format changes are required.
+
+**Verified interoperability:** the SDK and tools passed 15 and 3 tests respectively, Java 7 bytecode and bundled SDK checks, and all eight Example 14 TCP/WebSocket recovery and Zero/MessagePack walkthroughs with authenticated Datagram delivery against the verified Core candidate.
+
 ## Example 14: one end-to-end application
 
 Build the SDK and tools as above. Use the same isolated Maven repository for the Core reactor and its consumers when verifying local candidate artifacts. Follow the [examples build instructions](https://github.com/congcoi123/tenio-examples) to package the examples with Java 21 against those artifacts. From the examples directory:

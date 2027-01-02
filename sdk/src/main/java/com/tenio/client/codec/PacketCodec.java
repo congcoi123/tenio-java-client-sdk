@@ -1,7 +1,7 @@
 /*
 The MIT License
 
-Copyright (c) 2016-2026 kong <congcoi123@gmail.com>
+Copyright (c) 2016-2027 kong <congcoi123@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -26,12 +26,10 @@ package com.tenio.client.codec;
 
 import com.tenio.client.Message;
 import com.tenio.client.internal.ProtocolConstants;
-
-import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
-import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
 
 /**
  * TenIO header, unsigned short/int framing and explicitly selected packet transforms. Thread-safe
@@ -39,16 +37,39 @@ import java.io.InputStream;
  */
 public final class PacketCodec {
 
+    /**
+     * TenIO header bit identifying an encrypted payload.
+     */
     private static final int ENCRYPTED_FLAG = 0x10;
+    /**
+     * TenIO header bit identifying a compressed payload.
+     */
     private static final int COMPRESSED_FLAG = 0x20;
+    /**
+     * TenIO header bit selecting a four-byte stream length.
+     */
     private static final int EXTENDED_LENGTH_FLAG = 0x40;
+    /**
+     * TenIO header bit indicating an ordered-stream length prefix.
+     */
     private static final int LENGTH_PREFIX_FLAG = 0x80;
+    /**
+     * Combined stream framing flags prohibited on unprefixed messages.
+     */
     private static final int LENGTH_FLAGS = LENGTH_PREFIX_FLAG | EXTENDED_LENGTH_FLAG;
+    /**
+     * Header bits reserved by the wire format and rejected on receipt.
+     */
     private static final int RESERVED_FLAGS = 0x0c;
+    /**
+     * Mask selecting the serialization type from the TenIO header.
+     */
     private static final int WIRE_FORMAT_MASK = 0x03;
 
 
     private final int maximum;
+    private final MessageCodec zero;
+    private final MessageCodec messagePack;
     private final PayloadTransform compressor, encryptor;
     private final int compressionThreshold;
 
@@ -74,10 +95,13 @@ public final class PacketCodec {
             PayloadTransform compressor,
             PayloadTransform encryptor,
             int compressionThreshold) {
-        if (maximum < ProtocolConstants.MIN_PAYLOAD_BYTES || maximum > ProtocolConstants.MAX_PAYLOAD_BYTES || compressionThreshold < 0) {
+        if (maximum < ProtocolConstants.MIN_PAYLOAD_BYTES || maximum > ProtocolConstants.MAX_PAYLOAD_BYTES
+                || compressionThreshold < 0) {
             throw new IllegalArgumentException("Packet limits");
         }
         this.maximum = maximum;
+        zero = new ZeroCodec(maximum);
+        messagePack = new MessagePackCodec(maximum);
         this.compressor = compressor;
         this.encryptor = encryptor;
         this.compressionThreshold = compressionThreshold;
@@ -93,12 +117,13 @@ public final class PacketCodec {
     }
 
     private MessageCodec codec(WireFormat format) {
-        return format == WireFormat.ZERO ? new ZeroCodec(maximum) : new MessagePackCodec(maximum);
+        return format == WireFormat.ZERO ? zero : messagePack;
     }
 
     /**
      * Serializes one payload, encrypts then compresses when configured, and adds the TenIO header
-     * plus any TCP length prefix. Encoded sizes are checked before return.
+     * plus any TCP length prefix. Encoded sizes are checked before return. Transform failures are
+     * reported as IOException with their original cause.
      *
      * @param message decoded message or application message to encode
      * @param stream  true for TCP length-prefixed frames; false for UDP/WebSocket message payloads
@@ -106,36 +131,38 @@ public final class PacketCodec {
      * @throws IOException if encoding, protocol validation, size bounds or network I/O fails
      */
     public byte[] encode(Message message, boolean stream) throws IOException {
+        CodecSupport.require(message != null, "Message must not be null");
         byte[] data = codec(message.getWireFormat()).encode(message.getData());
         int flags = message.getWireFormat().getValue();
         if (encryptor != null) {
-            data = encryptor.encode(data, maximum);
-            check(data);
+            data = transform(encryptor, data, true, "encrypt");
             flags |= ENCRYPTED_FLAG;
         }
         if (compressor != null && compressionThreshold > 0 && data.length >= compressionThreshold) {
-            data = compressor.encode(data, maximum);
-            check(data);
+            data = transform(compressor, data, true, "compress");
             flags |= COMPRESSED_FLAG;
         }
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        DataOutputStream out = new DataOutputStream(bytes);
+        int headerBytes = ProtocolConstants.PACKET_HEADER_BYTES;
         if (stream) {
             flags |= LENGTH_PREFIX_FLAG;
             if (data.length > ProtocolConstants.UNSIGNED_SHORT_MAX) {
                 flags |= EXTENDED_LENGTH_FLAG;
+                headerBytes = ProtocolConstants.MAX_PACKET_HEADER_BYTES;
+            } else {
+                headerBytes += Short.SIZE / Byte.SIZE;
             }
         }
-        out.writeByte(flags);
+        ByteBuffer packet = ByteBuffer.allocate(headerBytes + data.length);
+        packet.put((byte) flags);
         if (stream) {
             if ((flags & EXTENDED_LENGTH_FLAG) != 0) {
-                out.writeInt(data.length);
+                packet.putInt(data.length);
             } else {
-                out.writeShort(data.length);
+                packet.putShort((short) data.length);
             }
         }
-        out.write(data);
-        return bytes.toByteArray();
+        packet.put(data);
+        return packet.array();
     }
 
     /**
@@ -147,6 +174,7 @@ public final class PacketCodec {
      * @throws IOException if encoding, protocol validation, size bounds or network I/O fails
      */
     public Message read(InputStream input) throws IOException {
+        CodecSupport.require(input != null, "Input stream must not be null");
         DataInputStream in = new DataInputStream(input);
         int header = in.read();
         if (header < 0) {
@@ -181,25 +209,38 @@ public final class PacketCodec {
     }
 
     private void validateHeader(int header) throws IOException {
-        CodecSupport.require((header & RESERVED_FLAGS) == 0 && (header & WIRE_FORMAT_MASK) <= WireFormat.MESSAGE_PACK.getValue(), "Unsupported header bits");
+        CodecSupport.require((header & RESERVED_FLAGS) == 0
+                && (header & WIRE_FORMAT_MASK) <= WireFormat.MESSAGE_PACK.getValue(),
+                "Unsupported header bits");
     }
 
     private Message decode(int header, byte[] data) throws IOException {
         validateHeader(header);
         if ((header & COMPRESSED_FLAG) != 0) {
             CodecSupport.require(compressor != null, "Server compression requires a matching compressor");
-            data = compressor.decode(data, maximum);
-            check(data);
+            data = transform(compressor, data, false, "decompress");
         }
         if ((header & ENCRYPTED_FLAG) != 0) {
             CodecSupport.require(encryptor != null, "Server encryption requires a matching encryptor");
-            data = encryptor.decode(data, maximum);
-            check(data);
+            data = transform(encryptor, data, false, "decrypt");
         }
-        return new Message(codec(WireFormat.getByValue(header & WIRE_FORMAT_MASK)).decode(data), WireFormat.getByValue(header & WIRE_FORMAT_MASK));
+        WireFormat format = WireFormat.getByValue(header & WIRE_FORMAT_MASK);
+        return new Message(codec(format).decode(data), format, data.length);
+    }
+
+    private byte[] transform(PayloadTransform transform, byte[] data, boolean encode,
+                             String operation) throws IOException {
+        try {
+            byte[] result = encode ? transform.encode(data, maximum) : transform.decode(data, maximum);
+            check(result);
+            return result;
+        } catch (IOException | RuntimeException failure) {
+            throw new IOException("Could not " + operation + " payload", failure);
+        }
     }
 
     private void check(byte[] bytes) throws IOException {
-        CodecSupport.require(bytes != null && bytes.length > 0 && bytes.length <= maximum, "Transformed payload exceeds limit");
+        CodecSupport.require(bytes != null && bytes.length > 0 && bytes.length <= maximum,
+                "Transformed payload exceeds limit");
     }
 }

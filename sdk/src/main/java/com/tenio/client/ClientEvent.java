@@ -1,7 +1,7 @@
 /*
 The MIT License
 
-Copyright (c) 2016-2026 kong <congcoi123@gmail.com>
+Copyright (c) 2016-2027 kong <congcoi123@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -32,6 +32,7 @@ public final class ClientEvent {
     private final Type type;
     private final Transport transport;
     private final long connectionId;
+    private final long udpId;
     private final Message message;
     private final Throwable error;
     private final String reason;
@@ -47,9 +48,27 @@ public final class ClientEvent {
      * @param reason    stable diagnostic reason, or null for a message event
      */
     public ClientEvent(Type type, Transport transport, long id, Message message, Throwable error, String reason) {
+        this(type, transport, id, 0, message, error, reason);
+    }
+
+    /**
+     * Creates an event identifying the exact datagram socket as well as its reliable owner.
+     *
+     * @param type event category
+     * @param transport transport carrying the event
+     * @param id owning reliable connection generation
+     * @param udpId datagram socket generation, or zero for a reliable event
+     * @param message decoded message, or null for a lifecycle event
+     * @param error associated failure, or null
+     * @param reason diagnostic reason, or null
+     * @since 1.0.1
+     */
+    public ClientEvent(Type type, Transport transport, long id, long udpId, Message message,
+                       Throwable error, String reason) {
         this.type = type;
         this.transport = transport;
         connectionId = id;
+        this.udpId = udpId;
         this.message = message;
         this.error = error;
         this.reason = reason;
@@ -80,6 +99,16 @@ public final class ClientEvent {
      */
     public long getConnectionId() {
         return connectionId;
+    }
+
+    /**
+     * Returns the generation of the UDP socket that produced this event.
+     *
+     * @return the socket generation, or zero for a reliable transport event
+     * @since 1.0.1
+     */
+    public long getUdpId() {
+        return udpId;
     }
 
     /**
@@ -121,6 +150,8 @@ public final class ClientEvent {
                 + transport
                 + ", connectionId="
                 + connectionId
+                + ", udpId="
+                + udpId
                 + ", reason="
                 + reason
                 + "]";
@@ -151,7 +182,8 @@ public final class ClientEvent {
          */
         UDP_OPENED,
         /**
-         * The UDP socket closed independently or with its stream.
+         * The UDP socket closed independently or with its stream. An independent failure is
+         * reported first as ERROR with the same cause and reason.
          */
         UDP_CLOSED,
         /**

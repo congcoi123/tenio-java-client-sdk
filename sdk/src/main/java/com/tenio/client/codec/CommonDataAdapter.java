@@ -1,7 +1,7 @@
 /*
 The MIT License
 
-Copyright (c) 2016-2026 kong <congcoi123@gmail.com>
+Copyright (c) 2016-2027 kong <congcoi123@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -32,7 +32,6 @@ import com.tenio.client.data.zero.ZeroElement;
 import com.tenio.client.data.zero.ZeroMap;
 import com.tenio.client.data.zero.ZeroType;
 import com.tenio.client.data.zero.utility.ZeroUtility;
-
 import java.io.IOException;
 import java.lang.reflect.Array;
 import java.util.ArrayList;
@@ -44,6 +43,15 @@ import java.util.Map;
  * Container conversion only; all binary serialization belongs to the ported Common code.
  */
 final class CommonDataAdapter {
+
+    /**
+     * Maximum element count represented by the native Zero signed-short collection length.
+     */
+    private static final int MAX_ZERO_COLLECTION_SIZE = Short.MAX_VALUE;
+    /**
+     * Maximum entries or elements in a single MessagePack collection.
+     */
+    private static final int MAX_MESSAGE_PACK_COLLECTION_SIZE = 1_000_000;
 
     private CommonDataAdapter() {
         throw new UnsupportedOperationException();
@@ -58,6 +66,7 @@ final class CommonDataAdapter {
             try {
                 ZeroMap result = ZeroUtility.newZeroMap();
                 DataMap source = (DataMap) value;
+                CodecSupport.require(source.size() <= MAX_ZERO_COLLECTION_SIZE, "Zero map exceeds element limit");
                 for (String key : source.getKeys()) {
                     result.putZeroElement(key, element(source.get(key), depth + 1, visiting));
                 }
@@ -69,8 +78,10 @@ final class CommonDataAdapter {
         if (value instanceof DataArray) {
             CodecSupport.enter(value, depth, visiting);
             try {
+                DataArray source = (DataArray) value;
+                CodecSupport.require(source.size() <= MAX_ZERO_COLLECTION_SIZE, "Zero array exceeds element limit");
                 ZeroArray result = ZeroUtility.newZeroArray();
-                for (Object item : (DataArray) value) {
+                for (Object item : source) {
                     result.addZeroElement(element(item, depth + 1, visiting));
                 }
                 return result;
@@ -81,7 +92,8 @@ final class CommonDataAdapter {
         return value;
     }
 
-    private static ZeroElement element(Object value, int depth, IdentityHashMap<Object, Boolean> visiting) throws IOException {
+    private static ZeroElement element(Object value, int depth,
+            IdentityHashMap<Object, Boolean> visiting) throws IOException {
         Object converted = toZero(value, depth, visiting);
         ZeroType type;
         if (converted == null) {
@@ -128,8 +140,10 @@ final class CommonDataAdapter {
             } else {
                 throw new IOException("Unsupported Zero array");
             }
-            Collection<Object> items = new ArrayList<>();
-            for (int i = 0; i < Array.getLength(converted); i++) {
+            int length = Array.getLength(converted);
+            CodecSupport.require(length <= MAX_ZERO_COLLECTION_SIZE, "Zero typed array exceeds element limit");
+            Collection<Object> items = new ArrayList<Object>(length);
+            for (int i = 0; i < length; i++) {
                 items.add(Array.get(converted, i));
             }
             converted = items;
@@ -204,6 +218,8 @@ final class CommonDataAdapter {
             CodecSupport.enter(value, depth, visiting);
             try {
                 DataMap source = (DataMap) value;
+                CodecSupport.require(source.size() <= MAX_MESSAGE_PACK_COLLECTION_SIZE,
+                        "MessagePack map exceeds element limit");
                 MsgPackMap result = MsgPackMap.newInstance();
                 for (String key : source.getKeys()) {
                     result.put(key, toMessagePack(source.get(key), depth + 1, visiting));
@@ -216,8 +232,11 @@ final class CommonDataAdapter {
         if (value instanceof DataArray) {
             CodecSupport.enter(value, depth, visiting);
             try {
-                ArrayList<Object> result = new ArrayList<>();
-                for (Object item : (DataArray) value) {
+                DataArray source = (DataArray) value;
+                CodecSupport.require(source.size() <= MAX_MESSAGE_PACK_COLLECTION_SIZE,
+                        "MessagePack array exceeds element limit");
+                ArrayList<Object> result = new ArrayList<Object>(source.size());
+                for (Object item : source) {
                     result.add(toMessagePack(item, depth + 1, visiting));
                 }
                 return result;
@@ -238,7 +257,8 @@ final class CommonDataAdapter {
         }
         if (value != null && value.getClass().isArray() && !(value instanceof byte[])) {
             DataArray result = new DataArray();
-            for (int i = 0; i < Array.getLength(value); i++) {
+            int length = Array.getLength(value);
+            for (int i = 0; i < length; i++) {
                 result.add(fromMessagePack(Array.get(value, i)));
             }
             return result;

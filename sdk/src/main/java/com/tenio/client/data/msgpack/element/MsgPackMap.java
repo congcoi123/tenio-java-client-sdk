@@ -1,7 +1,7 @@
 /*
 The MIT License
 
-Copyright (c) 2016-2026 kong <congcoi123@gmail.com>
+Copyright (c) 2016-2027 kong <congcoi123@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -28,14 +28,20 @@ import com.tenio.client.data.DataCollection;
 import com.tenio.client.data.DataType;
 import com.tenio.client.data.ImmutableSnapshot;
 import com.tenio.client.data.msgpack.MsgPackUtility;
-
 import java.io.Serializable;
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.HashMap;
 import java.util.Map;
 
 /**
  * This is an element object class holds data in a map. All message comes from other services will
  * be converted to this object. That helps normalize the way to communicate and be easy to use.
+ *
+ * <p>MessagePack does not retain an element type for an empty array. Typed array getters
+ * convert a decoded empty array to the requested empty Java array type. Scalar integers
+ * normalize to Integer or Long by signed range; integral getters reject fractional, non-finite
+ * and out-of-range values. Mutable maps are not thread-safe.
  */
 public final class MsgPackMap extends HashMap<String, Object> implements DataCollection, Serializable {
 
@@ -93,7 +99,7 @@ public final class MsgPackMap extends HashMap<String, Object> implements DataCol
      * @return the value converted in <code>byte</code> type fetched by its key in the map
      */
     public byte getByte(String key) {
-        return ((Number) get(key)).byteValue();
+        return (byte) checkedInteger(get(key), Byte.MIN_VALUE, Byte.MAX_VALUE);
     }
 
     /**
@@ -103,7 +109,7 @@ public final class MsgPackMap extends HashMap<String, Object> implements DataCol
      * @return the value converted in <code>short</code> type fetched by its key in the map
      */
     public short getShort(String key) {
-        return ((Number) get(key)).shortValue();
+        return (short) checkedInteger(get(key), Short.MIN_VALUE, Short.MAX_VALUE);
     }
 
     /**
@@ -113,7 +119,7 @@ public final class MsgPackMap extends HashMap<String, Object> implements DataCol
      * @return the value converted in <code>integer</code> type fetched by its key in the map
      */
     public int getInteger(String key) {
-        return ((Number) get(key)).intValue();
+        return (int) checkedInteger(get(key), Integer.MIN_VALUE, Integer.MAX_VALUE);
     }
 
     /**
@@ -133,7 +139,7 @@ public final class MsgPackMap extends HashMap<String, Object> implements DataCol
      * @return the value converted in <code>long</code> type fetched by its key in the map
      */
     public long getLong(String key) {
-        return ((Number) get(key)).longValue();
+        return checkedInteger(get(key), Long.MIN_VALUE, Long.MAX_VALUE);
     }
 
     /**
@@ -163,7 +169,11 @@ public final class MsgPackMap extends HashMap<String, Object> implements DataCol
      * @return the value converted in <code>boolean[]</code> type fetched by its key in the map
      */
     public boolean[] getBooleanArray(String key) {
-        return (boolean[]) get(key);
+        Object value = get(key);
+        if (isEmptyArray(value)) {
+            return new boolean[0];
+        }
+        return (boolean[]) value;
     }
 
     /**
@@ -173,7 +183,10 @@ public final class MsgPackMap extends HashMap<String, Object> implements DataCol
      * @return the value converted in <code>byte[]</code> type fetched by its key in the map
      */
     public byte[] getByteArray(String key) {
-        java.lang.Object value = get(key);
+        Object value = get(key);
+        if (isEmptyArray(value)) {
+            return new byte[0];
+        }
         if (value instanceof byte[]) {
             byte[] bytes = (byte[]) value;
             return bytes;
@@ -182,7 +195,15 @@ public final class MsgPackMap extends HashMap<String, Object> implements DataCol
             int[] integers = (int[]) value;
             byte[] result = new byte[integers.length];
             for (int i = 0; i < integers.length; i++) {
-                result[i] = (byte) integers[i];
+                result[i] = (byte) checkedInteger(integers[i], Byte.MIN_VALUE, Byte.MAX_VALUE);
+            }
+            return result;
+        }
+        if (value instanceof long[]) {
+            long[] longs = (long[]) value;
+            byte[] result = new byte[longs.length];
+            for (int i = 0; i < longs.length; i++) {
+                result[i] = (byte) checkedInteger(longs[i], Byte.MIN_VALUE, Byte.MAX_VALUE);
             }
             return result;
         }
@@ -196,12 +217,23 @@ public final class MsgPackMap extends HashMap<String, Object> implements DataCol
      * @return the value converted in <code>short[]</code> type fetched by its key in the map
      */
     public short[] getShortArray(String key) {
-        java.lang.Object value = get(key);
+        Object value = get(key);
+        if (isEmptyArray(value)) {
+            return new short[0];
+        }
         if (value instanceof int[]) {
             int[] integers = (int[]) value;
             short[] result = new short[integers.length];
             for (int i = 0; i < integers.length; i++) {
-                result[i] = (short) integers[i];
+                result[i] = (short) checkedInteger(integers[i], Short.MIN_VALUE, Short.MAX_VALUE);
+            }
+            return result;
+        }
+        if (value instanceof long[]) {
+            long[] longs = (long[]) value;
+            short[] result = new short[longs.length];
+            for (int i = 0; i < longs.length; i++) {
+                result[i] = (short) checkedInteger(longs[i], Short.MIN_VALUE, Short.MAX_VALUE);
             }
             return result;
         }
@@ -215,7 +247,19 @@ public final class MsgPackMap extends HashMap<String, Object> implements DataCol
      * @return the value converted in <code>integer[]</code> type fetched by its key in the map
      */
     public int[] getIntegerArray(String key) {
-        return (int[]) get(key);
+        Object value = get(key);
+        if (isEmptyArray(value)) {
+            return new int[0];
+        }
+        if (value instanceof long[]) {
+            long[] longs = (long[]) value;
+            int[] result = new int[longs.length];
+            for (int i = 0; i < longs.length; i++) {
+                result[i] = (int) checkedInteger(longs[i], Integer.MIN_VALUE, Integer.MAX_VALUE);
+            }
+            return result;
+        }
+        return (int[]) value;
     }
 
     /**
@@ -225,7 +269,10 @@ public final class MsgPackMap extends HashMap<String, Object> implements DataCol
      * @return the value converted in <code>float[]</code> type fetched by its key in the map
      */
     public float[] getFloatArray(String key) {
-        java.lang.Object value = get(key);
+        Object value = get(key);
+        if (isEmptyArray(value)) {
+            return new float[0];
+        }
         if (value instanceof double[]) {
             double[] doubles = (double[]) value;
             float[] result = new float[doubles.length];
@@ -244,7 +291,10 @@ public final class MsgPackMap extends HashMap<String, Object> implements DataCol
      * @return the value converted in <code>long[]</code> type fetched by its key in the map
      */
     public long[] getLongArray(String key) {
-        java.lang.Object value = get(key);
+        Object value = get(key);
+        if (isEmptyArray(value)) {
+            return new long[0];
+        }
         if (value instanceof int[]) {
             int[] integers = (int[]) value;
             long[] result = new long[integers.length];
@@ -263,7 +313,10 @@ public final class MsgPackMap extends HashMap<String, Object> implements DataCol
      * @return the value converted in <code>double[]</code> type fetched by its key in the map
      */
     public double[] getDoubleArray(String key) {
-        java.lang.Object value = get(key);
+        Object value = get(key);
+        if (isEmptyArray(value)) {
+            return new double[0];
+        }
         if (value instanceof float[]) {
             float[] floats = (float[]) value;
             double[] result = new double[floats.length];
@@ -282,7 +335,11 @@ public final class MsgPackMap extends HashMap<String, Object> implements DataCol
      * @return the value converted in {@code String[]} type fetched by its key in the map
      */
     public String[] getStringArray(String key) {
-        return (String[]) get(key);
+        Object value = get(key);
+        if (isEmptyArray(value)) {
+            return new String[0];
+        }
+        return (String[]) value;
     }
 
     /**
@@ -527,5 +584,38 @@ public final class MsgPackMap extends HashMap<String, Object> implements DataCol
     @Override
     public DataType getType() {
         return DataType.MSG_PACK;
+    }
+
+    private static long checkedInteger(Object value, long minimum, long maximum) {
+        long integer;
+        if (value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long) {
+            integer = ((Number) value).longValue();
+        } else if (value instanceof BigInteger) {
+            BigInteger bigInteger = (BigInteger) value;
+            if (bigInteger.compareTo(BigInteger.valueOf(Long.MIN_VALUE)) < 0
+                    || bigInteger.compareTo(BigInteger.valueOf(Long.MAX_VALUE)) > 0) {
+                throw new ArithmeticException("Integer is outside the signed long range");
+            }
+            integer = bigInteger.longValue();
+        } else if (value instanceof BigDecimal) {
+            integer = ((BigDecimal) value).longValueExact();
+        } else if (value instanceof Float || value instanceof Double) {
+            double decimal = ((Number) value).doubleValue();
+            if (Double.isNaN(decimal) || Double.isInfinite(decimal) || decimal != Math.rint(decimal)
+                    || decimal < Long.MIN_VALUE || decimal >= -(double) Long.MIN_VALUE) {
+                throw new IllegalArgumentException("Expected a finite signed integral value");
+            }
+            integer = (long) decimal;
+        } else {
+            throw new IllegalArgumentException("Expected a numeric value");
+        }
+        if (integer < minimum || integer > maximum) {
+            throw new IllegalArgumentException("Integer is outside the requested type's range");
+        }
+        return integer;
+    }
+
+    private static boolean isEmptyArray(Object value) {
+        return value != null && value.getClass() == Object[].class && ((Object[]) value).length == 0;
     }
 }

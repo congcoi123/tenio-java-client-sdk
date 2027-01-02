@@ -1,7 +1,7 @@
 /*
 The MIT License
 
-Copyright (c) 2016-2026 kong <congcoi123@gmail.com>
+Copyright (c) 2016-2027 kong <congcoi123@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -35,6 +35,7 @@ public final class Message {
 
     private final Object data;
     private final WireFormat format;
+    private final int decodedPayloadBytes;
 
     /**
      * Wraps an application payload and its selected serialization format without copying it.
@@ -43,11 +44,24 @@ public final class Message {
      * @param format wire serialization format used for this message
      */
     public Message(Object data, WireFormat format) {
-        if (data == null || format == null) {
+        this(data, format, 0);
+    }
+
+    /**
+     * Wraps decoded data and its serialized byte count after reversing packet transforms.
+     *
+     * @param data decoded application collection
+     * @param format wire serialization format
+     * @param decodedPayloadBytes size of the decoded serialized payload; zero if not known
+     * @since 1.0.1
+     */
+    public Message(Object data, WireFormat format, int decodedPayloadBytes) {
+        if (data == null || format == null || decodedPayloadBytes < 0) {
             throw new IllegalArgumentException("Message fields");
         }
         this.data = data;
         this.format = format;
+        this.decodedPayloadBytes = decodedPayloadBytes;
     }
 
     /**
@@ -75,6 +89,16 @@ public final class Message {
      */
     public WireFormat getWireFormat() {
         return format;
+    }
+
+    /**
+     * Returns the decoded serialized payload size (after decompression/decryption).
+     *
+     * @return payload byte count, or zero when manually wrapped without a known size
+     * @since 1.0.1
+     */
+    public int getDecodedPayloadBytes() {
+        return decodedPayloadBytes;
     }
 
     /**

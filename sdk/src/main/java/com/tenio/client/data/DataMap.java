@@ -1,7 +1,7 @@
 /*
 The MIT License
 
-Copyright (c) 2016-2026 kong <congcoi123@gmail.com>
+Copyright (c) 2016-2027 kong <congcoi123@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -36,16 +36,20 @@ import java.util.Set;
  * primitive/string arrays. Nested containers and arrays remain caller-owned. Build on one thread
  * and do not mutate concurrently with send, which serializes before returning. Typed getters
  * require non-null fields; get returns null for absent or explicit-null fields. MessagePack may
- * normalize integer widths.
+ * normalize integer widths. Array getters also accept decoded DataArray values and return newly
+ * converted typed arrays. An already typed array is returned unchanged.
  */
 public final class DataMap {
 
-    private final Map<String, Object> values = new LinkedHashMap<>();
+    private final Map<String, Object> values;
+    private final Set<String> keys;
 
     /**
      * Creates an empty typed payload map.
      */
     public DataMap() {
+        this.values = new LinkedHashMap<>();
+        this.keys = Collections.unmodifiableSet(values.keySet());
     }
 
     /**
@@ -206,7 +210,7 @@ public final class DataMap {
      * @return an unmodifiable live view of field names
      */
     public Set<String> getKeys() {
-        return Collections.unmodifiableSet(values.keySet());
+        return keys;
     }
 
     /**
@@ -338,6 +342,14 @@ public final class DataMap {
         return value;
     }
 
+    private static Object requiredArrayItem(DataArray array, int index) {
+        Object value = array.get(index);
+        if (value == null) {
+            throw new IllegalArgumentException("Null array item at index: " + index);
+        }
+        return value;
+    }
+
     /**
      * Returns a summary that does not expose credentials or payload values.
      *
@@ -360,8 +372,9 @@ public final class DataMap {
     }
 
     /**
-     * Reads the required non-null field using the requested Java type. Integral getters reject
-     * floating values and range overflow; other incompatible types cause ClassCastException.
+     * Returns the stored typed array or converts a DataArray using the requested element type.
+     * Integral elements reject floating values and range overflow; other incompatible types cause
+     * ClassCastException. Primitive array elements must not be null.
      *
      * @param key application field name; must not be null
      * @return the requested typed value
@@ -370,7 +383,16 @@ public final class DataMap {
      * @throws ClassCastException       if the value has an incompatible Java type
      */
     public boolean[] getBooleanArray(String key) {
-        return (boolean[]) required(key);
+        Object value = required(key);
+        if (value instanceof DataArray) {
+            DataArray array = (DataArray) value;
+            boolean[] result = new boolean[array.size()];
+            for (int i = 0; i < result.length; i++) {
+                result[i] = ((Boolean) requiredArrayItem(array, i)).booleanValue();
+            }
+            return result;
+        }
+        return (boolean[]) value;
     }
 
     /**
@@ -386,8 +408,9 @@ public final class DataMap {
     }
 
     /**
-     * Reads the required non-null field using the requested Java type. Integral getters reject
-     * floating values and range overflow; other incompatible types cause ClassCastException.
+     * Returns the stored typed array or converts a DataArray using the requested element type.
+     * Integral elements reject floating values and range overflow; other incompatible types cause
+     * ClassCastException. Primitive array elements must not be null.
      *
      * @param key application field name; must not be null
      * @return the requested typed value
@@ -396,7 +419,20 @@ public final class DataMap {
      * @throws ClassCastException       if the value has an incompatible Java type
      */
     public byte[] getByteArray(String key) {
-        return (byte[]) required(key);
+        Object value = required(key);
+        if (value instanceof DataArray) {
+            DataArray array = (DataArray) value;
+            byte[] result = new byte[array.size()];
+            for (int i = 0; i < result.length; i++) {
+                long item = array.getLong(i);
+                if (item < Byte.MIN_VALUE || item > Byte.MAX_VALUE) {
+                    throw new IllegalArgumentException("Byte overflow");
+                }
+                result[i] = (byte) item;
+            }
+            return result;
+        }
+        return (byte[]) value;
     }
 
     /**
@@ -412,8 +448,9 @@ public final class DataMap {
     }
 
     /**
-     * Reads the required non-null field using the requested Java type. Integral getters reject
-     * floating values and range overflow; other incompatible types cause ClassCastException.
+     * Returns the stored typed array or converts a DataArray using the requested element type.
+     * Integral elements reject floating values and range overflow; other incompatible types cause
+     * ClassCastException. Primitive array elements must not be null.
      *
      * @param key application field name; must not be null
      * @return the requested typed value
@@ -422,7 +459,16 @@ public final class DataMap {
      * @throws ClassCastException       if the value has an incompatible Java type
      */
     public short[] getShortArray(String key) {
-        return (short[]) required(key);
+        Object value = required(key);
+        if (value instanceof DataArray) {
+            DataArray array = (DataArray) value;
+            short[] result = new short[array.size()];
+            for (int i = 0; i < result.length; i++) {
+                result[i] = array.getShort(i);
+            }
+            return result;
+        }
+        return (short[]) value;
     }
 
     /**
@@ -438,8 +484,9 @@ public final class DataMap {
     }
 
     /**
-     * Reads the required non-null field using the requested Java type. Integral getters reject
-     * floating values and range overflow; other incompatible types cause ClassCastException.
+     * Returns the stored typed array or converts a DataArray using the requested element type.
+     * Integral elements reject floating values and range overflow; other incompatible types cause
+     * ClassCastException. Primitive array elements must not be null.
      *
      * @param key application field name; must not be null
      * @return the requested typed value
@@ -448,7 +495,16 @@ public final class DataMap {
      * @throws ClassCastException       if the value has an incompatible Java type
      */
     public int[] getIntegerArray(String key) {
-        return (int[]) required(key);
+        Object value = required(key);
+        if (value instanceof DataArray) {
+            DataArray array = (DataArray) value;
+            int[] result = new int[array.size()];
+            for (int i = 0; i < result.length; i++) {
+                result[i] = array.getInteger(i);
+            }
+            return result;
+        }
+        return (int[]) value;
     }
 
     /**
@@ -464,8 +520,9 @@ public final class DataMap {
     }
 
     /**
-     * Reads the required non-null field using the requested Java type. Integral getters reject
-     * floating values and range overflow; other incompatible types cause ClassCastException.
+     * Returns the stored typed array or converts a DataArray using the requested element type.
+     * Integral elements reject floating values and range overflow; other incompatible types cause
+     * ClassCastException. Primitive array elements must not be null.
      *
      * @param key application field name; must not be null
      * @return the requested typed value
@@ -474,7 +531,16 @@ public final class DataMap {
      * @throws ClassCastException       if the value has an incompatible Java type
      */
     public long[] getLongArray(String key) {
-        return (long[]) required(key);
+        Object value = required(key);
+        if (value instanceof DataArray) {
+            DataArray array = (DataArray) value;
+            long[] result = new long[array.size()];
+            for (int i = 0; i < result.length; i++) {
+                result[i] = array.getLong(i);
+            }
+            return result;
+        }
+        return (long[]) value;
     }
 
     /**
@@ -490,8 +556,9 @@ public final class DataMap {
     }
 
     /**
-     * Reads the required non-null field using the requested Java type. Integral getters reject
-     * floating values and range overflow; other incompatible types cause ClassCastException.
+     * Returns the stored typed array or converts a DataArray using the requested element type.
+     * Integral elements reject floating values and range overflow; other incompatible types cause
+     * ClassCastException. Primitive array elements must not be null.
      *
      * @param key application field name; must not be null
      * @return the requested typed value
@@ -500,7 +567,16 @@ public final class DataMap {
      * @throws ClassCastException       if the value has an incompatible Java type
      */
     public float[] getFloatArray(String key) {
-        return (float[]) required(key);
+        Object value = required(key);
+        if (value instanceof DataArray) {
+            DataArray array = (DataArray) value;
+            float[] result = new float[array.size()];
+            for (int i = 0; i < result.length; i++) {
+                result[i] = ((Number) requiredArrayItem(array, i)).floatValue();
+            }
+            return result;
+        }
+        return (float[]) value;
     }
 
     /**
@@ -516,8 +592,9 @@ public final class DataMap {
     }
 
     /**
-     * Reads the required non-null field using the requested Java type. Integral getters reject
-     * floating values and range overflow; other incompatible types cause ClassCastException.
+     * Returns the stored typed array or converts a DataArray using the requested element type.
+     * Integral elements reject floating values and range overflow; other incompatible types cause
+     * ClassCastException. Primitive array elements must not be null.
      *
      * @param key application field name; must not be null
      * @return the requested typed value
@@ -526,7 +603,16 @@ public final class DataMap {
      * @throws ClassCastException       if the value has an incompatible Java type
      */
     public double[] getDoubleArray(String key) {
-        return (double[]) required(key);
+        Object value = required(key);
+        if (value instanceof DataArray) {
+            DataArray array = (DataArray) value;
+            double[] result = new double[array.size()];
+            for (int i = 0; i < result.length; i++) {
+                result[i] = ((Number) requiredArrayItem(array, i)).doubleValue();
+            }
+            return result;
+        }
+        return (double[]) value;
     }
 
     /**
@@ -542,8 +628,9 @@ public final class DataMap {
     }
 
     /**
-     * Reads the required non-null field using the requested Java type. Integral getters reject
-     * floating values and range overflow; other incompatible types cause ClassCastException.
+     * Returns the stored typed array or converts a DataArray using the requested element type.
+     * Integral elements reject floating values and range overflow; other incompatible types cause
+     * ClassCastException. Primitive array elements must not be null.
      *
      * @param key application field name; must not be null
      * @return the requested typed value
@@ -552,7 +639,16 @@ public final class DataMap {
      * @throws ClassCastException       if the value has an incompatible Java type
      */
     public String[] getStringArray(String key) {
-        return (String[]) required(key);
+        Object value = required(key);
+        if (value instanceof DataArray) {
+            DataArray array = (DataArray) value;
+            String[] result = new String[array.size()];
+            for (int i = 0; i < result.length; i++) {
+                result[i] = array.getString(i);
+            }
+            return result;
+        }
+        return (String[]) value;
     }
 
     /**

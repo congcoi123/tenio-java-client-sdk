@@ -1,7 +1,7 @@
 /*
 The MIT License
 
-Copyright (c) 2016-2026 kong <congcoi123@gmail.com>
+Copyright (c) 2016-2027 kong <congcoi123@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -24,8 +24,6 @@ THE SOFTWARE.
 
 package com.tenio.client.data;
 
-import java.util.HashMap;
-import java.util.Map;
 
 /**
  * Self-definition data types.
@@ -41,12 +39,18 @@ public enum DataType {
      */
     MSG_PACK((byte) 1);
 
-    // Reverse-lookup map for getting a type from a value
-    private static final Map<Byte, DataType> lookup = new HashMap<>();
+    /**
+     * Setup-time reverse lookup indexed by explicit wire tag; never changed after initialization.
+     */
+    private static final DataType[] BY_VALUE = new DataType[values().length];
 
     static {
-        for (DataType type : DataType.values()) {
-            lookup.put(type.getValue(), type);
+        for (DataType type : values()) {
+            int tag = type.getValue();
+            if (tag < 0 || tag >= BY_VALUE.length || BY_VALUE[tag] != null) {
+                throw new IllegalStateException("Duplicate or invalid wire tag: " + tag);
+            }
+            BY_VALUE[tag] = type;
         }
     }
 
@@ -63,7 +67,7 @@ public enum DataType {
      * @return the corresponding {@link DataType} if available, otherwise <code>null</code>
      */
     public static DataType getByValue(byte value) {
-        return lookup.get(value);
+        return value >= 0 && value < BY_VALUE.length ? BY_VALUE[value] : null;
     }
 
     /**

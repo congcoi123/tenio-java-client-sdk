@@ -1,7 +1,7 @@
 /*
 The MIT License
 
-Copyright (c) 2016-2026 kong <congcoi123@gmail.com>
+Copyright (c) 2016-2027 kong <congcoi123@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -26,11 +26,8 @@ package com.tenio.client;
 
 import com.tenio.client.codec.WireFormat;
 import com.tenio.client.data.DataMap;
-import com.tenio.client.internal.WebSocketConnection;
 import com.tenio.client.internal.ProtocolConstants;
-
-import javax.net.ssl.SSLParameters;
-import javax.net.ssl.SSLSocket;
+import com.tenio.client.internal.WebSocketConnection;
 import java.io.Closeable;
 import java.io.FilterInputStream;
 import java.io.IOException;
@@ -42,7 +39,9 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.URI;
+import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
@@ -51,6 +50,8 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import javax.net.ssl.SSLParameters;
+import javax.net.ssl.SSLSocket;
 
 /**
  * Standalone Java 7 client. Network I/O is asynchronous and bounded. Applications register
@@ -58,48 +59,100 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public final class TenioClient implements Closeable {
 
+    /**
+     * Name of the minimum enabled TLS protocol.
+     */
     private static final String TLS_1_2_PROTOCOL = "TLSv1.2";
+    /**
+     * Name of the newer TLS protocol enabled when available.
+     */
     private static final String TLS_1_3_PROTOCOL = "TLSv1.3";
+    /**
+     * Default maximum number of queued client callback events.
+     */
     private static final int DEFAULT_EVENT_CAPACITY = 512;
+    /**
+     * Smallest event queue that can retain both failure and disconnect diagnostics.
+     */
     private static final int MINIMUM_EVENT_CAPACITY = 2;
-    private static final int UNREGISTERED_CONVEY_ID = -1;
+    /**
+     * Sentinel for a UDP association that has not been authenticated.
+     */
+    private static final int UNREGISTERED_ROUTING_ID = -1;
+    /**
+     * Socket read timeout value disabling the connection-handshake deadline after admission.
+     */
     private static final int NO_READ_TIMEOUT = 0;
+    /**
+     * Maximum serialized payload bytes retained by the default event queue.
+     */
+    private static final int DEFAULT_MAXIMUM_EVENT_BYTES = ProtocolConstants.MAX_PAYLOAD_BYTES;
 
 
-    private final Object lifecycle = new Object();
+    private final Object lifecycle;
     private final ArrayBlockingQueue<ClientEvent> events;
-    private final EnumMap<ClientEvent.Type, CopyOnWriteArrayList<ClientListener>> listeners = new EnumMap<>(ClientEvent.Type.class);
-    private final AtomicBoolean polling = new AtomicBoolean();
-    private final AtomicLong ids = new AtomicLong();
-    private final AtomicLong udpIds = new AtomicLong();
-    private final AtomicLong receivedPackets = new AtomicLong(),
-            sentPackets = new AtomicLong(),
-            receivedBytes = new AtomicLong(),
-            sentBytes = new AtomicLong(),
-            rejected = new AtomicLong(),
-            overflows = new AtomicLong();
+    private final int maximumEventBytes;
+    private long queuedEventBytes;
+    private final EnumMap<ClientEvent.Type, CopyOnWriteArrayList<ClientListener>> listeners;
+    private final AtomicBoolean polling;
+    private final ThreadLocal<ClientEvent> callbackEvent;
+    private final AtomicLong ids;
+    private final AtomicLong udpIds;
+    private final AtomicLong receivedPackets,
+            sentPackets,
+            receivedBytes,
+            sentBytes,
+            rejected,
+            overflows;
     private volatile Connection active;
     private volatile boolean disposed;
     private volatile Throwable lastError;
 
     /**
-     * Creates a client with a 512-event bounded queue and no active network or heartbeat workers.
+     * Creates a client with a 512-event, 16 MiB decoded payload budget and no active network workers.
      */
     public TenioClient() {
         this(DEFAULT_EVENT_CAPACITY);
     }
 
     /**
-     * Creates an idle client with a bounded event queue and no active network workers.
+     * Creates an idle client with a bounded event count, default byte budget and no network workers.
      *
      * @param eventCapacity maximum pending events; at least two so terminal diagnostics can be
      *                      retained
      * @throws IllegalArgumentException if eventCapacity is less than two
      */
     public TenioClient(int eventCapacity) {
-        if (eventCapacity < MINIMUM_EVENT_CAPACITY) {
-            throw new IllegalArgumentException("Event capacity must be at least two");
+        this(eventCapacity, DEFAULT_MAXIMUM_EVENT_BYTES);
+    }
+
+    /**
+     * Creates an idle client with independent pending event count and serialized payload byte bounds.
+     * Each queued message is charged its decoded payload size, including decompression expansion.
+     * This is an admission budget rather than an exact estimate of Java object memory.
+     *
+     * @param eventCapacity maximum pending events; at least two
+     * @param maximumEventBytes positive maximum total decoded serialized payload bytes
+     * @throws IllegalArgumentException for invalid resource limits
+     * @since 1.0.1
+     */
+    public TenioClient(int eventCapacity, int maximumEventBytes) {
+        this.lifecycle = new Object();
+        this.listeners = new EnumMap<>(ClientEvent.Type.class);
+        this.polling = new AtomicBoolean();
+        this.callbackEvent = new ThreadLocal<ClientEvent>();
+        this.ids = new AtomicLong();
+        this.udpIds = new AtomicLong();
+        this.receivedPackets = new AtomicLong();
+        this.sentPackets = new AtomicLong();
+        this.receivedBytes = new AtomicLong();
+        this.sentBytes = new AtomicLong();
+        this.rejected = new AtomicLong();
+        this.overflows = new AtomicLong();
+        if (eventCapacity < MINIMUM_EVENT_CAPACITY || maximumEventBytes < 1) {
+            throw new IllegalArgumentException("Invalid event admission limits");
         }
+        this.maximumEventBytes = maximumEventBytes;
         events = new ArrayBlockingQueue<ClientEvent>(eventCapacity);
         for (ClientEvent.Type t : ClientEvent.Type.values()) {
             listeners.put(t, new CopyOnWriteArrayList<ClientListener>());
@@ -156,7 +209,8 @@ public final class TenioClient implements Closeable {
     /**
      * Dispatches bounded queued events on the calling thread. Concurrent or reentrant polling is
      * rejected. Stale connection messages are skipped; listener runtime failures are isolated,
-     * retained as the last error and reported once as an ERROR event.
+     * retained as the last error and reported once as an ERROR event. Datagrams and UDP-open events
+     * additionally require the original socket generation.
      *
      * @param maximum maximum number of queued events to dispatch; must be positive
      * @return the number of events dispatched during this call
@@ -171,28 +225,25 @@ public final class TenioClient implements Closeable {
         int count = 0;
         try {
             ClientEvent event;
-            while (count < maximum && (event = events.poll()) != null) {
-                Connection current = active;
-                if ((event.getType() == ClientEvent.Type.MESSAGE
-                        || event.getType() == ClientEvent.Type.CONNECTED
-                        || event.getType() == ClientEvent.Type.UDP_OPENED)
-                        && (current == null || current.id != event.getConnectionId())) {
+            while (count < maximum && (event = pollEvent()) != null) {
+                if (!isCurrentDelivery(event)) {
                     continue;
                 }
                 for (ClientListener listener : listeners.get(event.getType())) {
+                    // A previous callback may have disconnected or replaced its socket.
+                    if (!isCurrentDelivery(event)) {
+                        break;
+                    }
+                    callbackEvent.set(event);
                     try {
                         listener.onEvent(event);
                     } catch (RuntimeException failure) {
                         lastError = failure;
                         if (event.getType() != ClientEvent.Type.ERROR) {
-                            post(current, new ClientEvent(
-                                    ClientEvent.Type.ERROR,
-                                    event.getTransport(),
-                                    event.getConnectionId(),
-                                    null,
-                                    failure,
-                                    "LISTENER_FAILURE"));
+                            postListenerFailure(event, failure);
                         }
+                    } finally {
+                        callbackEvent.remove();
                     }
                 }
                 count++;
@@ -203,8 +254,56 @@ public final class TenioClient implements Closeable {
         return count;
     }
 
+    private ClientEvent pollEvent() {
+        synchronized (lifecycle) {
+            ClientEvent event = events.poll();
+            if (event != null) {
+                queuedEventBytes -= eventBytes(event);
+            }
+            return event;
+        }
+    }
+
+    private int eventBytes(ClientEvent event) {
+        Message message = event.getMessage();
+        return message == null ? 0 : message.getDecodedPayloadBytes();
+    }
+
+    private boolean isCurrentDelivery(ClientEvent event) {
+        ClientEvent.Type type = event.getType();
+        if (type != ClientEvent.Type.MESSAGE && type != ClientEvent.Type.CONNECTED
+                && type != ClientEvent.Type.UDP_OPENED) {
+            // Terminal diagnostics retain their original generation for application bookkeeping.
+            return true;
+        }
+        Connection current = active;
+        if (current == null || current.id != event.getConnectionId()) {
+            return false;
+        }
+        if (event.getTransport() != ClientEvent.Transport.UDP) {
+            return true;
+        }
+        Udp udp = current.udp;
+        return udp != null && !udp.closed && udp.id == event.getUdpId();
+    }
+
+    private void postListenerFailure(ClientEvent event, RuntimeException failure) {
+        synchronized (lifecycle) {
+            Connection owner = active;
+            if (owner == null || owner.id != event.getConnectionId()) {
+                owner = null;
+            } else if (event.getTransport() == ClientEvent.Transport.UDP
+                    && (owner.udp == null || owner.udp.id != event.getUdpId())) {
+                owner = null;
+            }
+            postLocked(owner, new ClientEvent(ClientEvent.Type.ERROR, event.getTransport(),
+                    event.getConnectionId(), event.getUdpId(), null, failure, "LISTENER_FAILURE"));
+        }
+    }
+
     /**
-     * Returns the latest transport, callback, codec or keepalive failure without clearing it.
+     * Returns the latest asynchronous transport, callback, codec or keepalive failure without
+     * clearing it. Synchronous method failures are reported directly to their caller.
      *
      * @return the latest observed failure, or null if none has been recorded
      */
@@ -285,7 +384,8 @@ public final class TenioClient implements Closeable {
      * Serializes the application payload on the calling thread and offers its detached bytes to the
      * bounded stream writer. It never waits for server acknowledgement. An inactive client throws
      * IllegalStateException; false means local queue rejection and permits application-controlled
-     * retry.
+     * retry. Serialization failures are thrown to the caller as IOException and are not also
+     * enqueued as ERROR events.
      *
      * @param data SDK map/array or a ported Common container matching the wire format
      * @return true if queued locally; false if the bounded writer rejected the packet
@@ -301,7 +401,8 @@ public final class TenioClient implements Closeable {
      * Serializes the application payload on the calling thread and offers its detached bytes to the
      * bounded stream writer. It never waits for server acknowledgement. An inactive client throws
      * IllegalStateException; false means local queue rejection and permits application-controlled
-     * retry.
+     * retry. Serialization failures are thrown to the caller as IOException and are not also
+     * enqueued as ERROR events.
      *
      * @param data   SDK map/array or a ported Common container matching the wire format
      * @param format wire serialization format used for this message
@@ -314,7 +415,7 @@ public final class TenioClient implements Closeable {
     }
 
     private boolean enqueue(Connection c, Object data, WireFormat format) throws IOException {
-        byte[] bytes = c.options.codec.encode(new Message(data, format), !c.webSocket);
+        byte[] bytes = encodeReliable(c, data, format);
         boolean accepted = c.writes.offer(bytes);
         if (!accepted) {
             rejected.incrementAndGet();
@@ -322,10 +423,29 @@ public final class TenioClient implements Closeable {
         return accepted;
     }
 
+    private byte[] encodeReliable(Connection connection, Object data, WireFormat format) throws IOException {
+        byte[] bytes = encodeMessage(connection, data, format, !connection.webSocket);
+        if (connection.webSocket && bytes.length > ProtocolConstants.MAX_WEB_SOCKET_MESSAGE_BYTES) {
+            throw new IOException("WebSocket message exceeds " + ProtocolConstants.MAX_WEB_SOCKET_MESSAGE_BYTES
+                    + " bytes");
+        }
+        return bytes;
+    }
+
+    private byte[] encodeMessage(Connection connection, Object data, WireFormat format,
+                                 boolean stream) throws IOException {
+        try {
+            return connection.options.codec.encode(new Message(data, format), stream);
+        } catch (RuntimeException failure) {
+            throw new IOException("Invalid outgoing message", failure);
+        }
+    }
+
     /**
-     * Starts one connection-owned application heartbeat after authentication. The first attempt waits
+     * Starts one connection-owned application heartbeat over TCP/TLS or WS/WSS after authentication.
+     * The first attempt waits
      * one interval; repeated starts retain the original factory and interval. Null payloads skip an
-     * attempt. Factory failure closes that stream; replacement/disposal cancels the worker and
+     * attempt. Factory failure closes that reliable connection; replacement/disposal cancels the worker and
      * prevents late payloads reaching a new connection.
      *
      * @param intervalMillis positive delay between attempts, in milliseconds
@@ -366,7 +486,7 @@ public final class TenioClient implements Closeable {
      * Starts connection-owned UDP NAT maintenance after registration, with an immediate first
      * attempt. It uses the default core u/d wrapper. Null payloads skip attempts; factory failures
      * are reported without closing TCP or cancelling future attempts. Closing/replacing UDP cancels
-     * the task. UDP traffic never substitutes for a TCP application heartbeat.
+     * the task. UDP traffic never substitutes for a reliable application heartbeat.
      *
      * @param intervalMillis positive delay between attempts, in milliseconds
      * @param payload        fast, thread-safe application payload factory; null results skip one attempt
@@ -376,7 +496,7 @@ public final class TenioClient implements Closeable {
         Connection c = connected();
         synchronized (lifecycle) {
             Udp u = c.udp;
-            if (c.closed || u == null || u.closed || u.convey < 0) {
+            if (c.closed || u == null || u.closed || u.routingId < 0) {
                 throw new IllegalStateException("UDP is not registered");
             }
             if (u.keepAlive != null) {
@@ -427,19 +547,25 @@ public final class TenioClient implements Closeable {
      * @throws IllegalStateException if the required connection/registration state is unavailable
      */
     public boolean sendCommand(short code, DataMap data) throws IOException {
+        if (data == null) {
+            throw new IOException("Command data must not be null");
+        }
+        Connection c = connected();
         DataMap envelope = new DataMap();
         for (String key : data.getKeys()) {
             envelope.put(key, data.get(key));
         }
         envelope.putShort("op", code);
-        return send(envelope);
+        return enqueue(c, envelope, c.options.format);
     }
 
     /**
-     * Opens a connected, peer-filtered UDP socket alongside a TCP/TLS session. Current TenIO Core
-     * rejects UDP registration for WebSocket sessions. Host resolution and socket creation occur on
-     * the caller; packet reads and writes use independent daemon workers. Application registration
-     * must complete before sendUdp.
+     * Opens a connected, peer-filtered UDP socket alongside the primary reliable connection
+     * (TCP/TLS or WS/WSS). The server must offer a Datagram listener associated with the current
+     * named Stream or Message listener. Use the port and authentication material supplied by the
+     * application for the current connection. Host resolution and socket creation occur on the
+     * caller; packet reads and writes use independent daemon workers. Fresh authenticated
+     * registration must complete before sendUdp, including after reliable connection replacement.
      *
      * @param host UDP peer host name or address; resolution occurs on the calling thread
      * @param port UDP peer port in the range 1 through 65535
@@ -448,9 +574,6 @@ public final class TenioClient implements Closeable {
      */
     public void openUdp(String host, int port) throws IOException {
         final Connection c = connected();
-        if (c.webSocket) {
-            throw new IllegalStateException("TenIO Core requires TCP for UDP registration");
-        }
         final Udp u = new Udp(c, host, port, udpIds.incrementAndGet());
         synchronized (lifecycle) {
             if (c.closed || active != c || c.udp != null) {
@@ -458,7 +581,8 @@ public final class TenioClient implements Closeable {
                 throw new IllegalStateException("UDP already open or connection changed");
             }
             c.udp = u;
-            postLocked(c, new ClientEvent(ClientEvent.Type.UDP_OPENED, ClientEvent.Transport.UDP, c.id, null, null, "OPENED"));
+            postLocked(c, new ClientEvent(ClientEvent.Type.UDP_OPENED, ClientEvent.Transport.UDP,
+                    c.id, u.id, null, null, "OPENED"));
         }
         thread("tenio-client-udp-writer-" + c.id,
                 new Runnable() {
@@ -477,8 +601,8 @@ public final class TenioClient implements Closeable {
     }
 
     /**
-     * Wraps the registration body in the default core d field and queues it without a convey ID. The
-     * application must validate the server response, then call setUdpConvey. Custom UDP policies use
+     * Wraps the registration body in the default core d field and queues it without a routing ID. The
+     * application must validate the server response, then call setUdpRoutingId. Custom UDP policies use
      * sendUdpRaw instead.
      *
      * @param registration application registration body; the default core d wrapper is added
@@ -492,25 +616,56 @@ public final class TenioClient implements Closeable {
     }
 
     /**
-     * Selects the convey ID returned by successful application registration. This does not perform or
-     * authenticate registration itself.
+     * Selects the routing ID returned by successful application registration for the current UDP
+     * socket. This does not perform or authenticate registration itself. Discard registration
+     * replies from superseded connections and sockets. Use the generation-aware overload for a
+     * registration response saved or handled asynchronously.
      *
-     * @param value value to store or configure; see the method contract for accepted types
+     * @param routingId authenticated, nonnegative routing identifier
      */
-    public void setUdpConvey(int value) {
-        if (value < 0) {
-            throw new IllegalArgumentException("convey");
+    public void setUdpRoutingId(int routingId) {
+        if (routingId < 0) {
+            throw new IllegalArgumentException("routingId");
         }
+        ClientEvent callback = callbackEvent.get();
         Connection c = connected();
-        if (c.udp == null) {
-            throw new IllegalStateException("UDP is not open");
+        Udp u = c.udp;
+        long expectedConnection = callback == null ? c.id : callback.getConnectionId();
+        long expectedUdp = callback != null && callback.getTransport() == ClientEvent.Transport.UDP
+                ? callback.getUdpId() : u == null ? 0 : u.id;
+        setUdpRoutingId(expectedConnection, expectedUdp, routingId);
+    }
+
+    /**
+     * Applies an authenticated registration result only to the exact initiating generations.
+     * Capture both IDs when registration starts, and use them even if the response travels over
+     * the reliable connection. An asynchronous response must never select the replacement socket.
+     *
+     * @param connectionId expected reliable connection generation
+     * @param udpId expected UDP socket generation
+     * @param routingId authenticated, nonnegative routing identifier
+     * @throws IllegalStateException if the registration owner has closed or changed
+     * @throws IllegalArgumentException if the routing identifier is negative
+     * @since 1.0.1
+     */
+    public void setUdpRoutingId(long connectionId, long udpId, int routingId) {
+        if (routingId < 0) {
+            throw new IllegalArgumentException("routingId");
         }
-        c.udp.convey = value;
+        synchronized (lifecycle) {
+            Connection c = active;
+            Udp u = c == null ? null : c.udp;
+            if (c == null || c.closed || !c.connected || c.id != connectionId
+                    || u == null || u.closed || u.id != udpId) {
+                throw new IllegalStateException("UDP registration owner changed");
+            }
+            u.routingId = routingId;
+        }
     }
 
     /**
      * Queues an application datagram wrapped with integer u and nested d fields using the registered
-     * convey ID. Delivery, ordering and acknowledgement are not guaranteed by UDP.
+     * routing ID. Delivery, ordering and acknowledgement are not guaranteed by UDP.
      *
      * @param data SDK map/array or a ported Common container matching the wire format
      * @return true if queued locally; false on UDP writer backpressure
@@ -520,10 +675,10 @@ public final class TenioClient implements Closeable {
     public boolean sendUdp(Object data) throws IOException {
         Connection c = connected();
         Udp u = c.udp;
-        if (u == null || u.convey < 0) {
+        if (u == null || u.closed || u.routingId < 0) {
             throw new IllegalStateException("UDP registration is incomplete");
         }
-        return enqueueUdp(c, u, new DataMap().putInteger("u", u.convey).put("d", data));
+        return enqueueUdp(c, u, new DataMap().putInteger("u", u.routingId).put("d", data));
     }
 
     /**
@@ -545,15 +700,20 @@ public final class TenioClient implements Closeable {
     }
 
     private boolean enqueueUdp(Connection c, Udp u, Object envelope) throws IOException {
-        byte[] bytes = c.options.codec.encode(new Message(envelope, c.options.format), false);
-        if (bytes.length > ProtocolConstants.MAX_UDP_DATAGRAM_BYTES) {
-            throw new IOException("UDP datagram exceeds " + ProtocolConstants.MAX_UDP_DATAGRAM_BYTES + " bytes");
-        }
+        byte[] bytes = encodeUdp(c, envelope);
         boolean accepted = u.writes.offer(bytes);
         if (!accepted) {
             rejected.incrementAndGet();
         }
         return accepted;
+    }
+
+    private byte[] encodeUdp(Connection c, Object envelope) throws IOException {
+        byte[] bytes = encodeMessage(c, envelope, c.options.format, false);
+        if (bytes.length > ProtocolConstants.MAX_UDP_DATAGRAM_BYTES) {
+            throw new IOException("UDP datagram exceeds " + ProtocolConstants.MAX_UDP_DATAGRAM_BYTES + " bytes");
+        }
+        return bytes;
     }
 
     /**
@@ -563,7 +723,7 @@ public final class TenioClient implements Closeable {
     public void closeUdp() {
         Connection c = active;
         if (c != null) {
-            closeUdp(c, "LOCAL_CLOSE", null);
+            closeUdp(c, c.udp, "LOCAL_CLOSE", null);
         }
     }
 
@@ -604,7 +764,8 @@ public final class TenioClient implements Closeable {
             String scheme = uri.getScheme();
             int port = uri.getPort();
             if (port < 0) {
-                port = "wss".equals(scheme) ? ProtocolConstants.DEFAULT_HTTPS_PORT : ProtocolConstants.DEFAULT_HTTP_PORT;
+                port = "wss".equals(scheme) ? ProtocolConstants.DEFAULT_HTTPS_PORT
+                        : ProtocolConstants.DEFAULT_HTTP_PORT;
             }
             Socket raw = new Socket();
             synchronized (lifecycle) {
@@ -624,7 +785,7 @@ public final class TenioClient implements Closeable {
                 SSLParameters parameters = ssl.getSSLParameters();
                 parameters.setEndpointIdentificationAlgorithm("HTTPS");
                 ssl.setSSLParameters(parameters);
-                java.util.List<String> protocols = new java.util.ArrayList<String>();
+                List<String> protocols = new ArrayList<String>();
                 for (String protocol : ssl.getSupportedProtocols()) {
                     if (TLS_1_3_PROTOCOL.equals(protocol) || TLS_1_2_PROTOCOL.equals(protocol)) {
                         protocols.add(protocol);
@@ -640,7 +801,8 @@ public final class TenioClient implements Closeable {
             c.input = socket.getInputStream();
             c.output = socket.getOutputStream();
             if (c.webSocket) {
-                c.ws = new WebSocketConnection(c.input, c.output, c.options.maximumPacket + ProtocolConstants.MAX_PACKET_HEADER_BYTES);
+                c.ws = new WebSocketConnection(c.input, c.output,
+                        c.options.maximumPacket + ProtocolConstants.MAX_PACKET_HEADER_BYTES);
                 c.ws.handshake(uri);
             }
             socket.setSoTimeout(NO_READ_TIMEOUT);
@@ -658,6 +820,7 @@ public final class TenioClient implements Closeable {
                         }
                     }
             );
+            CountingInputStream input = c.webSocket ? null : new CountingInputStream(c.input);
             while (!c.closed) {
                 Message message;
                 int wireBytes;
@@ -669,7 +832,7 @@ public final class TenioClient implements Closeable {
                     message = c.options.codec.decodeDatagram(bytes, bytes.length);
                     wireBytes = bytes.length;
                 } else {
-                    CountingInputStream input = new CountingInputStream(c.input);
+                    input.count = 0;
                     message = c.options.codec.read(input);
                     wireBytes = input.count;
                     if (message == null) {
@@ -719,19 +882,22 @@ public final class TenioClient implements Closeable {
 
     private void readUdp(Connection c, Udp u) {
         byte[] buffer = new byte[Math.min(ProtocolConstants.MAX_UDP_DATAGRAM_BYTES,
-                c.options.maximumPacket + ProtocolConstants.MAX_PACKET_HEADER_BYTES + ProtocolConstants.OVERSIZE_PROBE_BYTES)];
+                c.options.maximumPacket + ProtocolConstants.MAX_PACKET_HEADER_BYTES
+                        + ProtocolConstants.OVERSIZE_PROBE_BYTES)];
+        DatagramPacket packet = new DatagramPacket(buffer, buffer.length);
         try {
             while (!u.closed && !c.closed) {
-                DatagramPacket packet = new DatagramPacket(buffer, buffer.length);
+                packet.setLength(buffer.length);
                 u.socket.receive(packet);
                 Message message = c.options.codec.decodeDatagram(packet.getData(), packet.getLength());
                 receivedPackets.incrementAndGet();
                 receivedBytes.addAndGet(packet.getLength());
-                post(c, new ClientEvent(ClientEvent.Type.MESSAGE, ClientEvent.Transport.UDP, c.id, message, null, null));
+                post(c, new ClientEvent(ClientEvent.Type.MESSAGE, ClientEvent.Transport.UDP,
+                        c.id, u.id, message, null, null));
             }
         } catch (Exception failure) {
             if (!u.closed && !c.closed) {
-                closeUdp(c, "UDP_READ_ERROR", failure);
+                closeUdp(c, u, "UDP_READ_ERROR", failure);
             }
         }
     }
@@ -739,10 +905,12 @@ public final class TenioClient implements Closeable {
     private void writeUdp(Connection c, Udp u) {
         u.writer = Thread.currentThread();
         try {
+            DatagramPacket packet = new DatagramPacket(new byte[0], 0);
             while (!u.closed && !c.closed) {
                 byte[] bytes = u.writes.take();
                 try {
-                    u.socket.send(new DatagramPacket(bytes, bytes.length));
+                    packet.setData(bytes);
+                    u.socket.send(packet);
                     sentPackets.incrementAndGet();
                     sentBytes.addAndGet(bytes.length);
                 } finally {
@@ -753,16 +921,14 @@ public final class TenioClient implements Closeable {
             Thread.currentThread().interrupt();
         } catch (Exception failure) {
             if (!u.closed && !c.closed) {
-                closeUdp(c, "UDP_WRITE_ERROR", failure);
+                closeUdp(c, u, "UDP_WRITE_ERROR", failure);
             }
         }
     }
 
-    private void closeUdp(Connection c, String reason, Throwable failure) {
-        Udp u;
+    private void closeUdp(Connection c, Udp u, String reason, Throwable failure) {
         synchronized (lifecycle) {
-            u = c.udp;
-            if (u == null || u.closed) {
+            if (u == null || u.closed || c.udp != u) {
                 return;
             }
             u.closed = true;
@@ -770,18 +936,28 @@ public final class TenioClient implements Closeable {
                 u.keepAlive.close();
             }
             c.udp = null;
-            postLocked(c, new ClientEvent(ClientEvent.Type.UDP_CLOSED, ClientEvent.Transport.UDP, c.id, null, failure, reason));
+            u.writes.close();
+            if (failure != null && !c.closed) {
+                lastError = failure;
+                postLocked(c, new ClientEvent(ClientEvent.Type.ERROR, ClientEvent.Transport.UDP,
+                        c.id, u.id, null, failure, reason));
+            }
+            postLocked(c, new ClientEvent(ClientEvent.Type.UDP_CLOSED, ClientEvent.Transport.UDP,
+                    c.id, u.id, null, failure, reason));
         }
         u.socket.close();
-        u.writes.close();
         if (u.writer != null) {
             u.writer.interrupt();
         }
     }
 
     private void terminate(Connection c, String reason, Throwable failure) {
+        terminate(c, reason, failure, null);
+    }
+
+    private void terminate(Connection c, String reason, Throwable failure, KeepAliveTask expectedTask) {
         synchronized (lifecycle) {
-            if (c.closed) {
+            if (c.closed || (expectedTask != null && !expectedTask.ownsKeepAlive())) {
                 return;
             }
             c.closed = true;
@@ -806,12 +982,13 @@ public final class TenioClient implements Closeable {
         if (c.writer != null) {
             c.writer.interrupt();
         }
-        closeUdp(c, reason, failure);
+        closeUdp(c, c.udp, reason, failure);
     }
 
     private void post(Connection c, ClientEvent event) {
         synchronized (lifecycle) {
-            if (c != null && c.closed && event.getType() == ClientEvent.Type.MESSAGE) {
+            if (event.getType() == ClientEvent.Type.MESSAGE
+                    && (c == null || c.closed || active != c || !isCurrentDelivery(event))) {
                 return;
             }
             postLocked(c, event);
@@ -819,9 +996,17 @@ public final class TenioClient implements Closeable {
     }
 
     private void postLocked(Connection c, ClientEvent event) {
-        if (!events.offer(event)) {
+        int bytes = eventBytes(event);
+        if (bytes <= maximumEventBytes - queuedEventBytes && events.offer(event)) {
+            queuedEventBytes += bytes;
+        } else {
             overflows.incrementAndGet();
-            IOException failure = new IOException("Event queue overflow: connection aborted; poll events more frequently");
+            // A stale lifecycle/listener diagnostic must never abort a replacement connection.
+            if (c == null || active != c) {
+                return;
+            }
+            IOException failure = new IOException(
+                    "Event queue count or byte limit exceeded: connection aborted; poll events more frequently");
             lastError = failure;
             if (c != null) {
                 c.closed = true;
@@ -848,10 +1033,12 @@ public final class TenioClient implements Closeable {
                 }
             }
             events.clear();
+            queuedEventBytes = 0;
             events.offer(new ClientEvent(
                     ClientEvent.Type.ERROR,
                     event.getTransport(),
                     event.getConnectionId(),
+                    event.getUdpId(),
                     null,
                     failure,
                     "EVENT_OVERFLOW")
@@ -860,6 +1047,7 @@ public final class TenioClient implements Closeable {
                     ClientEvent.Type.DISCONNECTED,
                     event.getTransport(),
                     event.getConnectionId(),
+                    event.getUdpId(),
                     null,
                     failure,
                     "EVENT_OVERFLOW")
@@ -867,6 +1055,9 @@ public final class TenioClient implements Closeable {
         }
     }
 
+    /**
+     * One primary reliable transport generation, with its own immutable options and owned workers.
+     */
     private static final class Connection {
 
         final long id;
@@ -892,6 +1083,9 @@ public final class TenioClient implements Closeable {
         }
     }
 
+    /**
+     * One companion socket generation, including registration, writer admission and keepalive ownership.
+     */
     private static final class Udp {
 
         final long id;
@@ -899,10 +1093,11 @@ public final class TenioClient implements Closeable {
         final WriteQueue writes;
         KeepAliveTask keepAlive;
         volatile boolean closed;
-        volatile int convey = UNREGISTERED_CONVEY_ID;
+        volatile int routingId;
         volatile Thread writer;
 
         Udp(Connection c, String host, int port, long id) throws IOException {
+            this.routingId = UNREGISTERED_ROUTING_ID;
             this.id = id;
             if (port < 1 || port > ProtocolConstants.MAX_PORT) {
                 throw new IllegalArgumentException("UDP port");
@@ -918,6 +1113,9 @@ public final class TenioClient implements Closeable {
         }
     }
 
+    /**
+     * Count and byte bounded writer mailbox; the byte charge includes the active ordered write.
+     */
     private static final class WriteQueue {
 
         final ArrayBlockingQueue<byte[]> queue;
@@ -956,6 +1154,9 @@ public final class TenioClient implements Closeable {
         }
     }
 
+    /**
+     * Reliable reader's per-frame wire byte counter, reused for the lifetime of the socket.
+     */
     private static final class CountingInputStream extends FilterInputStream {
 
         int count;
@@ -981,6 +1182,9 @@ public final class TenioClient implements Closeable {
         }
     }
 
+    /**
+     * One application-owned heartbeat schedule, fenced by its initiating transport and task identity.
+     */
     private final class KeepAliveTask implements Closeable {
 
         private final Connection connection;
@@ -1036,33 +1240,43 @@ public final class TenioClient implements Closeable {
                 if (data == null || closed || connection.closed || (udp != null && udp.closed)) {
                     return;
                 }
-                if (udp == null) {
-                    enqueue(connection, data, connection.options.format);
-                } else {
-                    enqueueUdp(connection, udp, new DataMap().putInteger("u", udp.convey).put("d", data));
+                byte[] bytes = udp == null
+                        ? encodeReliable(connection, data, connection.options.format)
+                        : encodeUdp(connection, new DataMap().putInteger("u", udp.routingId).put("d", data));
+                synchronized (lifecycle) {
+                    if (!ownsKeepAlive()) {
+                        return;
+                    }
+                    WriteQueue writes = udp == null ? connection.writes : udp.writes;
+                    if (!writes.offer(bytes)) {
+                        rejected.incrementAndGet();
+                    }
+                    reportedFailure = false;
                 }
-                reportedFailure = false;
             } catch (Exception failure) {
-                if (closed || connection.closed || (udp != null && udp.closed)) {
-                    return;
-                }
                 if (udp == null) {
-                    terminate(connection, "HEARTBEAT_ERROR", failure);
+                    terminate(connection, "HEARTBEAT_ERROR", failure, this);
                 } else {
-                    lastError = failure;
-                    if (!reportedFailure) {
-                        reportedFailure = true;
-                        post(connection, new ClientEvent(
-                                ClientEvent.Type.ERROR,
-                                ClientEvent.Transport.UDP,
-                                connection.id,
-                                null,
-                                failure,
-                                "UDP_KEEPALIVE_ERROR")
-                        );
+                    synchronized (lifecycle) {
+                        if (!ownsKeepAlive()) {
+                            return;
+                        }
+                        lastError = failure;
+                        if (!reportedFailure) {
+                            reportedFailure = true;
+                            postLocked(connection, new ClientEvent(ClientEvent.Type.ERROR,
+                                    ClientEvent.Transport.UDP, connection.id, udp.id,
+                                    null, failure, "UDP_KEEPALIVE_ERROR"));
+                        }
                     }
                 }
             }
+        }
+
+        private boolean ownsKeepAlive() {
+            return !closed && active == connection && !connection.closed
+                    && (udp == null ? connection.heartbeat == this
+                    : connection.udp == udp && !udp.closed && udp.keepAlive == this);
         }
 
         public void close() {

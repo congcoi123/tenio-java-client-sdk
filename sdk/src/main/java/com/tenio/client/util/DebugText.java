@@ -1,7 +1,7 @@
 /*
 The MIT License
 
-Copyright (c) 2016-2026 kong <congcoi123@gmail.com>
+Copyright (c) 2016-2027 kong <congcoi123@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -27,7 +27,6 @@ package com.tenio.client.util;
 import com.tenio.client.data.DataArray;
 import com.tenio.client.data.DataCollection;
 import com.tenio.client.data.DataMap;
-
 import java.lang.reflect.Array;
 import java.util.Locale;
 
@@ -36,8 +35,17 @@ import java.util.Locale;
  */
 public final class DebugText {
 
+    /**
+     * Maximum output, in characters.
+     */
     private static final int MAXIMUM_OUTPUT_CHARACTERS = 4096;
+    /**
+     * Maximum nesting depth.
+     */
     private static final int MAXIMUM_NESTING_DEPTH = 8;
+    /**
+     * Maximum string, in characters.
+     */
     private static final int MAXIMUM_STRING_CHARACTERS = 1024;
 
 
@@ -55,7 +63,8 @@ public final class DebugText {
     public static String format(Object data) {
         StringBuilder out = new StringBuilder();
         write(data, out, 0);
-        return out.length() > MAXIMUM_OUTPUT_CHARACTERS ? out.substring(0, MAXIMUM_OUTPUT_CHARACTERS) + "..." : out.toString();
+        return out.length() > MAXIMUM_OUTPUT_CHARACTERS ? out.substring(0, MAXIMUM_OUTPUT_CHARACTERS) + "..."
+                : out.toString();
     }
 
     private static void write(Object value, StringBuilder out, int depth) {

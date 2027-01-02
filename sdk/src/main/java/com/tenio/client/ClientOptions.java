@@ -1,7 +1,7 @@
 /*
 The MIT License
 
-Copyright (c) 2016-2026 kong <congcoi123@gmail.com>
+Copyright (c) 2016-2027 kong <congcoi123@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -28,18 +28,29 @@ import com.tenio.client.codec.PacketCodec;
 import com.tenio.client.codec.PayloadTransform;
 import com.tenio.client.codec.WireFormat;
 import com.tenio.client.internal.ProtocolConstants;
-
-import javax.net.ssl.SSLSocketFactory;
 import java.net.URI;
+import javax.net.ssl.SSLSocketFactory;
 
 /**
  * Immutable per-connection settings. TLS uses the platform trust store and hostname verification.
  */
 public final class ClientOptions {
 
+    /**
+     * Default connect timeout, in milliseconds.
+     */
     private static final int DEFAULT_CONNECT_TIMEOUT_MILLIS = 5000;
+    /**
+     * Default maximum packet, in bytes.
+     */
     private static final int DEFAULT_MAXIMUM_PACKET_BYTES = 1024 * 1024;
+    /**
+     * Default queue capacity.
+     */
     private static final int DEFAULT_QUEUE_CAPACITY = 128;
+    /**
+     * Default maximum queued, in bytes.
+     */
     private static final int DEFAULT_MAXIMUM_QUEUED_BYTES = 4 * 1024 * 1024;
 
 
@@ -84,16 +95,22 @@ public final class ClientOptions {
     public static final class Builder {
 
         private final URI address;
-        private WireFormat format = WireFormat.ZERO;
-        private int timeout = DEFAULT_CONNECT_TIMEOUT_MILLIS,
-                packet = DEFAULT_MAXIMUM_PACKET_BYTES,
-                queue = DEFAULT_QUEUE_CAPACITY,
-                bytes = DEFAULT_MAXIMUM_QUEUED_BYTES,
+        private WireFormat format;
+        private int timeout,
+                packet,
+                queue,
+                bytes,
                 threshold;
         private PayloadTransform compressor, encryptor;
-        private SSLSocketFactory ssl = (SSLSocketFactory) SSLSocketFactory.getDefault();
+        private SSLSocketFactory ssl;
 
         private Builder(String text) {
+            this.format = WireFormat.ZERO;
+            this.timeout = DEFAULT_CONNECT_TIMEOUT_MILLIS;
+            this.packet = DEFAULT_MAXIMUM_PACKET_BYTES;
+            this.queue = DEFAULT_QUEUE_CAPACITY;
+            this.bytes = DEFAULT_MAXIMUM_QUEUED_BYTES;
+            this.ssl = (SSLSocketFactory) SSLSocketFactory.getDefault();
             address = URI.create(text);
         }
 

@@ -1,7 +1,7 @@
 /*
 The MIT License
 
-Copyright (c) 2016-2026 kong <congcoi123@gmail.com>
+Copyright (c) 2016-2027 kong <congcoi123@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -31,17 +31,23 @@ import com.tenio.client.data.DataMap;
  */
 public final class ReplicatedStateView {
 
+    /**
+     * Sentinel revision before an authoritative snapshot is received.
+     */
     private static final long NO_REVISION = -1L;
 
 
-    private DataMap values = new DataMap();
-    private long revision = NO_REVISION;
-    private boolean needsSnapshot = true;
+    private DataMap values;
+    private long revision;
+    private boolean needsSnapshot;
 
     /**
      * Creates an empty state mirror requiring an initial snapshot.
      */
     public ReplicatedStateView() {
+        this.values = new DataMap();
+        this.revision = NO_REVISION;
+        this.needsSnapshot = true;
     }
 
     private static DataMap copy(DataMap source) {
@@ -84,7 +90,10 @@ public final class ReplicatedStateView {
      * @return the application or resynchronization outcome
      */
     public synchronized Result applyDelta(long nextRevision, DataMap changed, String[] removed, boolean reset) {
-        if (reset || needsSnapshot || nextRevision != revision + 1) {
+        if (nextRevision < 0) {
+            throw new IllegalArgumentException("revision");
+        }
+        if (reset || needsSnapshot || revision == Long.MAX_VALUE || nextRevision != revision + 1) {
             if (!reset && !needsSnapshot && nextRevision <= revision) {
                 return Result.IGNORED;
             }

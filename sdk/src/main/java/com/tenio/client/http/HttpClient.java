@@ -1,7 +1,7 @@
 /*
 The MIT License
 
-Copyright (c) 2016-2026 kong <congcoi123@gmail.com>
+Copyright (c) 2016-2027 kong <congcoi123@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -37,6 +37,9 @@ import java.nio.charset.StandardCharsets;
  */
 public final class HttpClient {
 
+    /**
+     * Response buffer, in bytes.
+     */
     private static final int RESPONSE_BUFFER_BYTES = 4096;
 
 
@@ -58,7 +61,8 @@ public final class HttpClient {
      * @throws IOException              if encoding, protocol validation, size bounds or network I/O fails
      * @throws IllegalArgumentException if method, URI, limits or body placement is invalid
      */
-    public static Response request(String method, URI uri, byte[] body, String contentType, int timeoutMillis, int maximumBytes) throws IOException {
+    public static Response request(String method, URI uri, byte[] body, String contentType,
+            int timeoutMillis, int maximumBytes) throws IOException {
         if (!("GET".equals(method) || "POST".equals(method))
                 || !("http".equals(uri.getScheme()) || "https".equals(uri.getScheme()))
                 || uri.getUserInfo() != null

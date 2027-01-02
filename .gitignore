@@ -2,3 +2,9 @@
 *.log
 .idea/
 *.iml
+
+**/dependency-reduced-pom.xml
+**/drp-*.pom
+
+/AGENTS.md
+**/dependency-reduced-pom-*.xml

@@ -1,7 +1,7 @@
 /*
 The MIT License
 
-Copyright (c) 2016-2026 kong <congcoi123@gmail.com>
+Copyright (c) 2016-2027 kong <congcoi123@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -28,7 +28,6 @@ import com.tenio.client.ClientEvent;
 import com.tenio.client.ClientListener;
 import com.tenio.client.TenioClient;
 import com.tenio.client.util.DebugText;
-
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -43,6 +42,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public final class ConsoleClient {
 
+    /**
+     * Event poll interval, in milliseconds.
+     */
     private static final int EVENT_POLL_INTERVAL_MILLIS = 5;
 
     private ConsoleClient() {
@@ -86,7 +88,8 @@ public final class ConsoleClient {
                 new Runnable() {
                     public void run() {
                         try {
-                            BufferedReader reader = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
+                            BufferedReader reader = new BufferedReader(
+                                    new InputStreamReader(System.in, StandardCharsets.UTF_8));
                             String line;
                             while (running.get() && (line = reader.readLine()) != null) {
                                 final String command = line;

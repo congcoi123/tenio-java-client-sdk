@@ -1,7 +1,7 @@
 /*
 The MIT License
 
-Copyright (c) 2016-2026 kong <congcoi123@gmail.com>
+Copyright (c) 2016-2027 kong <congcoi123@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -27,7 +27,7 @@ package com.tenio.client;
 /**
  * Supplies a fresh application-owned heartbeat payload on a daemon scheduler thread.
  * Implementations must be fast, thread-safe and cooperative with interruption. Return null to skip
- * one attempt. UDP payloads are wrapped with the registered core convey ID; no command codes are
+ * one attempt. UDP payloads are wrapped with the registered core routing ID; no command codes are
  * chosen here.
  */
 public interface KeepAlivePayload {

@@ -1,7 +1,7 @@
 /*
 The MIT License
 
-Copyright (c) 2016-2026 kong <congcoi123@gmail.com>
+Copyright (c) 2016-2027 kong <congcoi123@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -29,10 +29,8 @@ import com.tenio.client.ClientListener;
 import com.tenio.client.ClientStatistics;
 import com.tenio.client.TenioClient;
 import com.tenio.client.util.DebugText;
-
-import javax.swing.*;
-import javax.swing.table.DefaultTableModel;
-import java.awt.*;
+import java.awt.BorderLayout;
+import java.awt.Font;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.KeyAdapter;
@@ -45,48 +43,96 @@ import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
+import javax.swing.JButton;
+import javax.swing.JComboBox;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JSplitPane;
+import javax.swing.JTable;
+import javax.swing.JTextArea;
+import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
+import javax.swing.Timer;
+import javax.swing.UIManager;
+import javax.swing.WindowConstants;
+import javax.swing.table.DefaultTableModel;
 
 /**
  * Native-look Swing test window, separate from the framework-independent SDK artifact.
  */
 public final class DesktopClient {
 
+    /**
+     * Window width, in pixels.
+     */
     private static final int WINDOW_WIDTH_PIXELS = 1000;
+    /**
+     * Window height, in pixels.
+     */
     private static final int WINDOW_HEIGHT_PIXELS = 720;
+    /**
+     * Connection gap, in pixels.
+     */
     private static final int CONNECTION_GAP_PIXELS = 6;
+    /**
+     * Output font, in typographic points.
+     */
     private static final int OUTPUT_FONT_POINTS = 12;
+    /**
+     * Fraction of tool window's split pane reserved for statistics.
+     */
     private static final double STATISTICS_SPLIT_RATIO = 0.25;
+    /**
+     * Maximum recent non-secret commands retained by the desktop tool.
+     */
     private static final int MAX_COMMAND_HISTORY = 50;
+    /**
+     * Refresh interval, in milliseconds.
+     */
     private static final int REFRESH_INTERVAL_MILLIS = 50;
+    /**
+     * Maximum characters retained in the desktop command output.
+     */
     private static final int MAX_OUTPUT_CHARACTERS = 64 * 1024;
 
-    private final TenioClient client = new TenioClient();
-    private final ToolCommands commands = new ToolCommands(client);
-    private final JFrame frame = new JFrame("TenIO Client SDK");
-    private final JTextArea output = new JTextArea();
-    private final JTextField input = new JTextField();
-    private final DefaultTableModel statistics = new DefaultTableModel(new Object[]{"Metric", "Value"}, 0) {
-        private static final long serialVersionUID = 5919009749205649289L;
-
-        public boolean isCellEditable(int r, int c) {
-            return false;
-        }
-    };
-    private final ExecutorService worker = Executors.newSingleThreadExecutor(
-            new ThreadFactory() {
-                public Thread newThread(Runnable r) {
-                    Thread t = new Thread(r, "tenio-debug-commands");
-                    t.setDaemon(true);
-                    return t;
-                }
-            }
-    );
-    private final List<String> history = new ArrayList<>();
+    private final TenioClient client;
+    private final ToolCommands commands;
+    private final JFrame frame;
+    private final JTextArea output;
+    private final JTextField input;
+    private final DefaultTableModel statistics;
+    private final ExecutorService worker;
+    private final List<String> history;
     private int position;
-    private String draft = "";
+    private String draft;
     private Timer timer;
 
     private DesktopClient() {
+        this.client = new TenioClient();
+        this.commands = new ToolCommands(client);
+        this.frame = new JFrame("TenIO Client SDK");
+        this.output = new JTextArea();
+        this.input = new JTextField();
+        this.statistics = new DefaultTableModel(new Object[]{"Metric", "Value"}, 0) {
+            private static final long serialVersionUID = 5919009749205649289L;
+
+            public boolean isCellEditable(int r, int c) {
+                return false;
+            }
+        };
+        this.worker = Executors.newSingleThreadExecutor(
+                new ThreadFactory() {
+                    public Thread newThread(Runnable r) {
+                        Thread t = new Thread(r, "tenio-debug-commands");
+                        t.setDaemon(true);
+                        return t;
+                    }
+                }
+        );
+        this.history = new ArrayList<>();
+        this.draft = "";
     }
 
     /**
@@ -145,7 +191,9 @@ public final class DesktopClient {
                 new JScrollPane(output));
         split.setResizeWeight(STATISTICS_SPLIT_RATIO);
         JPanel command = new JPanel(new BorderLayout());
-        command.add(new JLabel("help | stats | connect | login | command | udp-open | udp-register | udp-send | http | clear"), BorderLayout.NORTH);
+        command.add(new JLabel("help | stats | connect | login | command | udp-open"
+                + " | udp-register | udp-send | http | clear"),
+                BorderLayout.NORTH);
         command.add(input, BorderLayout.CENTER);
         frame.add(connection, BorderLayout.NORTH);
         frame.add(split, BorderLayout.CENTER);
@@ -160,7 +208,9 @@ public final class DesktopClient {
                 String lower = text.toLowerCase(Locale.ROOT);
                 if (!(lower.contains("token")
                         || lower.contains("password")
-                        || lower.contains("secret"))) {
+                        || lower.contains("secret")
+                        || lower.contains("credential")
+                        || lower.contains("authorization"))) {
                     history.add(text);
                     if (history.size() > MAX_COMMAND_HISTORY) {
                         history.remove(0);
@@ -206,8 +256,10 @@ public final class DesktopClient {
                 statistics.setRowCount(0);
                 row("Connected", client.isConnected());
                 row("Connection ID", client.getConnectionId());
-                row("Packets sent / received", String.format(Locale.ROOT, "%,d / %,d", s.getSentPackets(), s.getReceivedPackets()));
-                row("Bytes sent / received", String.format(Locale.ROOT, "%,d / %,d", s.getSentBytes(), s.getReceivedBytes()));
+                row("Packets sent / received", String.format(Locale.ROOT, "%,d / %,d",
+                        s.getSentPackets(), s.getReceivedPackets()));
+                row("Bytes sent / received", String.format(Locale.ROOT, "%,d / %,d",
+                        s.getSentBytes(), s.getReceivedBytes()));
                 row("Sends rejected by local queue", s.getRejectedSends());
                 row("Event queue overflows", s.getEventOverflows());
             }
